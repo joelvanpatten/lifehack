@@ -2,14 +2,11 @@
 
 namespace App\Console\Commands\Quotes;
 
-use App\Services\Quotes\FinnhubQuoteProvider;
-use App\Services\Quotes\GoldApiQuoteProvider;
-use App\Services\Quotes\FmpQuoteProvider;
 use App\Models\BtcQuote;
-use App\Models\XauQuote;
 use App\Models\Sp500Quote;
 use App\Models\QuoteRatio;
 use Illuminate\Console\Command;
+use Illuminate\Support\Carbon;
 
 class CalculateAndStoreRatios extends Command
 {
@@ -25,49 +22,71 @@ class CalculateAndStoreRatios extends Command
      *
      * @var string
      */
-    protected $description = 'Fetch Bitcoin, Gold, and S&P 500 quotes, calculate ratios, and store them.';
+    protected $description = 'Calculate and store monthly Bitcoin to S&P 500 ratios.';
 
     /**
      * Execute the console command.
      */
-    public function handle(
-        FinnhubQuoteProvider $finnhubQuoteProvider,
-        GoldApiQuoteProvider $goldApiQuoteProvider,
-        FmpQuoteProvider $fmpQuoteProvider
-    ) {
-        $this->info('Fetching quotes...');
+    public function handle()
+    {
+        $this->info('Calculating and storing monthly BTC to S&P 500 ratios...');
 
-        $bitcoinPrice = $finnhubQuoteProvider->getQuote('BINANCE:BTCUSDT');
-        $goldPrice = $goldApiQuoteProvider->getQuote('XAU');
-        $sp500Price = $fmpQuoteProvider->getQuote('^GSPC');
+        // Fetch all Bitcoin and S&P 500 quotes
+        $btcQuotes = BtcQuote::orderBy('quote_date')->get();
+        $sp500Quotes = Sp500Quote::orderBy('quote_date')->get();
 
-        $this->info("Bitcoin Price: $" . $bitcoinPrice);
-        $this->info("Gold Price: $" . $goldPrice);
-        $this->info("S&P 500 Index: $" . $sp500Price);
+        // Group quotes by year and month to get the last closing price for each month
+        $btcMonthlyCloses = $btcQuotes->groupBy(function ($date) {
+            return Carbon::parse($date->quote_date)->format('Y-m');
+        })->map(function ($monthlyQuotes) {
+            return $monthlyQuotes->sortByDesc('quote_date')->first();
+        })->keyBy(function ($quote) {
+            return Carbon::parse($quote->quote_date)->format('Y-m-d'); // Use actual end-of-month date for ratio
+        });
 
-        // Calculate Ratios
-        $btcToGoldRatio   = $goldPrice > 0 ? round($bitcoinPrice / $goldPrice, 2) : 0;
-        $btcToSp500Ratio  = $sp500Price > 0 ? round($bitcoinPrice / $sp500Price, 2) : 0;
-        $goldToSp500Ratio = $sp500Price > 0 ? round($goldPrice / $sp500Price, 2) : 0;
+        $sp500MonthlyCloses = $sp500Quotes->groupBy(function ($date) {
+            return Carbon::parse($date->quote_date)->format('Y-m');
+        })->map(function ($monthlyQuotes) {
+            return $monthlyQuotes->sortByDesc('quote_date')->first();
+        })->keyBy(function ($quote) {
+            return Carbon::parse($quote->quote_date)->format('Y-m-d'); // Use actual end-of-month date for ratio
+        });
 
-        $this->info("Ratios:");
-        $this->info("BTC:XAU = " . $btcToGoldRatio . ":1");
-        $this->info("BTC:SP500 = " . $btcToSp500Ratio . ":1");
-        $this->info("XAU:SP500 = " . $goldToSp500Ratio . ":1");
+        $processedCount = 0;
+        foreach ($btcMonthlyCloses as $date => $btcQuote) {
+            if ($sp500MonthlyCloses->has($date)) {
+                $sp500Quote = $sp500MonthlyCloses[$date];
 
-        // Store individual quotes to the database
-        $yesterday = date('Y-m-d', strtotime('-1 day'));
-        BtcQuote::create(['close' => $bitcoinPrice, 'quote_date' => $yesterday]);
-        XauQuote::create(['price' => $goldPrice]);
-        Sp500Quote::create(['price' => $sp500Price]);
+                $btcClose = $btcQuote->close;
+                $sp500Close = $sp500Quote->close; // Sp500Quote also has a 'close' column after migration
 
-        // Store ratios to the database
-        QuoteRatio::create([
-            'btc_to_gold' => $btcToGoldRatio,
-            'btc_to_sp500' => $btcToSp500Ratio,
-            'gold_to_sp500' => $goldToSp500Ratio,
-        ]);
+                if ($sp500Close > 0) {
+                    $btcToSp500Ratio = round($btcClose / $sp500Close, 2);
 
-        $this->info('Ratios stored in the database successfully!');
+                    // Store the ratio
+                    QuoteRatio::updateOrCreate(
+                        ['quote_date' => $date],
+                        [
+                            'btc_to_sp500' => $btcToSp500Ratio,
+                            // Set other ratios to 0 or null if not applicable
+                            'btc_to_gold' => 0, // Placeholder as we're not calculating gold ratios for now
+                            'gold_to_sp500' => 0, // Placeholder as we're not calculating gold ratios for now
+                        ]
+                    );
+                    $this->info("Stored ratio for {$date}: BTC/SP500 = {$btcToSp500Ratio}:1");
+                    $processedCount++;
+                } else {
+                    $this->warn("S&P 500 close price is zero for {$date}. Skipping ratio calculation.");
+                }
+            } else {
+                $this->warn("No matching S&P 500 quote for {$date}. Skipping ratio calculation.");
+            }
+        }
+
+        if ($processedCount > 0) {
+            $this->info("Successfully calculated and stored {$processedCount} monthly BTC to S&P 500 ratios!");
+        } else {
+            $this->warn("No ratios were calculated. Ensure data exists for both BTC and S&P 500 for common months.");
+        }
     }
 }

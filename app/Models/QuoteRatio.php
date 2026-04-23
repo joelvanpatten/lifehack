@@ -10,5 +10,6 @@ class QuoteRatio extends Model
         'btc_to_gold',
         'btc_to_sp500',
         'gold_to_sp500',
+        'quote_date',
     ];
 }

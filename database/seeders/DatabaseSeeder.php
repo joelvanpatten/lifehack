@@ -18,6 +18,7 @@ class DatabaseSeeder extends Seeder
             DemoUserSeeder::class,
             DeliverySubscriptionSeeder::class,
             BtcQuoteDailySeeder::class,
+            Sp500QuotesSeeder::class
         ]);
     }
 }
