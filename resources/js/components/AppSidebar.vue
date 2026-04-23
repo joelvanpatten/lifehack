@@ -38,6 +38,16 @@ const mainNavItems: NavItem[] = [
         href: '/brand-examples',
         icon: Leaf,
     },
+    {
+        title: 'Ratio Graph',
+        href: '/ratio-graph',
+        icon: Leaf,
+    },
+    {
+        title: 'FinnTest',
+        href: '/finntest',
+        icon: Leaf,
+    },
 ];
 
 const footerNavItems: NavItem[] = [

@@ -4,7 +4,7 @@ import { useSidebar } from '@/components/ui/sidebar/utils';
 
 const props = defineProps({
     userRoleIndicator: {
-        type: String,
+        type: [String, null],
         default: null,
     },
 });

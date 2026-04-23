@@ -5,7 +5,7 @@ import { Head, Link } from '@inertiajs/vue3';
 import { Calendar, Clock, Truck, User, Leaf } from 'lucide-vue-next';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { ref, onMounted, defineProps } from 'vue';
+import { ref, onMounted } from 'vue';
 import axios from 'axios';
 import { useFlashMessages } from '@/composables/useFlashMessages';
 
@@ -25,6 +25,10 @@ const props = defineProps({
     ratios: {
         type: Object,
         default: () => ({}),
+    },
+    averageBtcToSp500Ratio: {
+        type: Number,
+        default: 0,
     },
 });
 
@@ -213,6 +217,19 @@ onMounted(() => {
                         <p class="text-xs text-muted-foreground">Gold to S&P 500 Ratio</p>
                     </CardContent>
                 </Card>
+                
+                <Link href="/ratio-graph">
+                    <Card>
+                        <CardHeader class="flex flex-row items-center justify-between space-y-0 pb-2">
+                            <CardTitle class="text-sm font-medium">Average BTC:SP500 Ratio</CardTitle>
+                            <Leaf class="h-4 w-4 text-muted-foreground" />
+                        </CardHeader>
+                        <CardContent>
+                            <div class="text-2xl font-bold">{{ props.averageBtcToSp500Ratio }}:1</div>
+                            <p class="text-xs text-muted-foreground">Historical Average</p>
+                        </CardContent>
+                    </Card>
+                </Link>
             </div>
 
             <!-- Quick Stats -->

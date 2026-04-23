@@ -18,11 +18,14 @@ class TestController extends Controller
         $latestSp500Quote = Sp500Quote::latest()->first();
         $latestRatios = QuoteRatio::latest()->first();
 
+        $averageBtcToSp500Ratio = QuoteRatio::avg('btc_to_sp500');
+
         return Inertia::render('FinnTest', [
             'btcQuote' => $latestBtcQuote,
             'xauQuote' => $latestXauQuote,
             'sp500Quote' => $latestSp500Quote,
             'ratios' => $latestRatios,
+            'averageBtcToSp500Ratio' => round($averageBtcToSp500Ratio, 2),
         ]);
         // return redirect()->route('dashboard')
         //     ->with('success', 'This is a success message!')
