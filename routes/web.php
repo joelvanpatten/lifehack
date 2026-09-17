@@ -4,6 +4,7 @@ use App\Http\Controllers\Admin\AdminDashboardController;
 use App\Http\Controllers\TestController;
 use App\Http\Controllers\QuoteController;
 use App\Http\Controllers\RatioGraphController;
+use App\Http\Controllers\ShoppingListController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 use Spatie\Permission\Middleware\RoleMiddleware;
@@ -29,6 +30,10 @@ Route::middleware(["auth", "verified"])->group(function () {
     Route::get("/brand-examples", function () {
         return Inertia::render("BrandExamples");
     })->name("brand-examples");
+    Route::get('/shopping-list', [ShoppingListController::class, 'index'])->name('shopping-list.index');
+    Route::post('/shopping-list/items', [ShoppingListController::class, 'store'])->name('shopping-list.items.store');
+    Route::patch('/shopping-list/items/{item}', [ShoppingListController::class, 'update'])->name('shopping-list.items.update');
+    Route::delete('/shopping-list/items/{item}', [ShoppingListController::class, 'destroy'])->name('shopping-list.items.destroy');
 });
 
 Route::get("test", [TestController::class, "test"]);
