@@ -55,6 +55,31 @@ const vendorLabel = (vendor: Vendor | null): string => {
     return vendor.location_name ? `${vendor.name} - ${vendor.location_name}` : vendor.name;
 };
 
+const vendorCounts = computed(() => {
+    const counts = new Map<number | 'unassigned', number>();
+
+    props.vendors.forEach((vendor) => counts.set(vendor.id, 0));
+    counts.set('unassigned', 0);
+
+    openItems.value.forEach((item) => {
+        const key = item.vendor_id && counts.has(item.vendor_id) ? item.vendor_id : 'unassigned';
+        counts.set(key, (counts.get(key) ?? 0) + 1);
+    });
+
+    return [
+        ...props.vendors.map((vendor) => ({
+            key: vendor.id,
+            label: vendorLabel(vendor),
+            count: counts.get(vendor.id) ?? 0,
+        })),
+        {
+            key: 'unassigned',
+            label: 'Unassigned',
+            count: counts.get('unassigned') ?? 0,
+        },
+    ];
+});
+
 const priorityClasses = (priority: string): string => {
     const classes: Record<string, string> = {
         urgent: 'border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-200',
@@ -95,6 +120,15 @@ const deleteItem = (item: ShoppingListItem) => {
                 <div>
                     <h1 class="text-2xl font-semibold tracking-tight">Shopping List</h1>
                     <p class="text-sm text-muted-foreground">{{ openItems.length }} open items, {{ urgentCount }} urgent or high priority</p>
+                    <div class="mt-2 flex flex-wrap gap-2">
+                        <span
+                            v-for="vendor in vendorCounts"
+                            :key="vendor.key"
+                            class="rounded-md border bg-background px-2 py-1 text-xs font-medium text-muted-foreground"
+                        >
+                            {{ vendor.label }}: {{ vendor.count }}
+                        </span>
+                    </div>
                 </div>
                 <Button as-child variant="outline">
                     <Link :href="route('shopping-list.print')">
@@ -170,20 +204,28 @@ const deleteItem = (item: ShoppingListItem) => {
             <Card>
                 <CardHeader>
                     <CardTitle>{{ list.name }}</CardTitle>
-                    <CardDescription>Update priorities, stores, and completion state.</CardDescription>
+                    <CardDescription>Update priorities, stores, notes, and completion state.</CardDescription>
                 </CardHeader>
                 <CardContent>
                     <div class="divide-y rounded-md border">
                         <div
                             v-for="item in list.items"
                             :key="item.id"
-                            class="grid gap-3 p-4 md:grid-cols-[auto_minmax(0,1fr)_150px_220px_auto] md:items-center"
+                            class="grid gap-3 p-4 md:grid-cols-[auto_minmax(0,1fr)_minmax(160px,0.8fr)_140px_200px_auto] md:items-center"
                             :class="{ 'bg-muted/40 text-muted-foreground': item.is_completed }"
                         >
                             <Checkbox :model-value="item.is_completed" @update:model-value="(value) => updateItem(item, { is_completed: Boolean(value) })" />
                             <div class="min-w-0">
                                 <div class="font-medium" :class="{ 'line-through': item.is_completed }">{{ item.name }}</div>
-                                <div v-if="item.notes" class="text-sm text-muted-foreground">{{ item.notes }}</div>
+                            </div>
+                            <div>
+                                <Label :for="`item-notes-${item.id}`" class="sr-only">Notes for {{ item.name }}</Label>
+                                <Input
+                                    :id="`item-notes-${item.id}`"
+                                    :value="item.notes ?? ''"
+                                    placeholder="Notes"
+                                    @change="(event) => updateItem(item, { notes: (event.target as HTMLInputElement).value })"
+                                />
                             </div>
                             <select
                                 :value="item.priority"

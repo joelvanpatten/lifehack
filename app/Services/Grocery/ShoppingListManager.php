@@ -29,7 +29,10 @@ class ShoppingListManager
     public function abortUnlessItemBelongsToUser(ShoppingListItem $item, User $user): void
     {
         abort_unless(
-            $item->shoppingList()->where('user_id', $user->id)->exists(),
+            $item->shoppingList()
+                ->where('user_id', $user->id)
+                ->where('status', 'active')
+                ->exists(),
             404
         );
     }

@@ -107,6 +107,56 @@ test('users cannot update another users item', function () {
         ->assertNotFound();
 });
 
+test('users cannot update their own inactive shopping list item', function () {
+    $user = User::factory()->create();
+    ShoppingList::create([
+        'user_id' => $user->id,
+        'name' => 'Household shopping list',
+        'status' => 'active',
+    ]);
+    $inactiveList = ShoppingList::create([
+        'user_id' => $user->id,
+        'name' => 'Archived shopping list',
+        'status' => 'inactive',
+    ]);
+    $item = ShoppingListItem::create([
+        'shopping_list_id' => $inactiveList->id,
+        'name' => 'old milk',
+        'priority' => 'medium',
+    ]);
+
+    $this->actingAs($user)
+        ->patch("/shopping-list/items/{$item->id}", ['priority' => 'low'])
+        ->assertNotFound();
+
+    expect($item->refresh()->priority)->toBe('medium');
+});
+
+test('users cannot delete their own inactive shopping list item', function () {
+    $user = User::factory()->create();
+    ShoppingList::create([
+        'user_id' => $user->id,
+        'name' => 'Household shopping list',
+        'status' => 'active',
+    ]);
+    $inactiveList = ShoppingList::create([
+        'user_id' => $user->id,
+        'name' => 'Archived shopping list',
+        'status' => 'inactive',
+    ]);
+    $item = ShoppingListItem::create([
+        'shopping_list_id' => $inactiveList->id,
+        'name' => 'old brown sugar',
+        'priority' => 'medium',
+    ]);
+
+    $this->actingAs($user)
+        ->delete("/shopping-list/items/{$item->id}")
+        ->assertNotFound();
+
+    $this->assertDatabaseHas('shopping_list_items', ['id' => $item->id]);
+});
+
 test('users can delete their own item', function () {
     $user = User::factory()->create();
     $list = ShoppingList::create(['user_id' => $user->id, 'name' => 'Household shopping list']);

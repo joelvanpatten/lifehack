@@ -3,6 +3,7 @@
 use App\Models\ShoppingListItem;
 use App\Models\User;
 use App\Services\Grocery\ShoppingListManager;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
@@ -18,6 +19,20 @@ test('a user gets one reusable active shopping list', function () {
     expect($firstList->name)->toBe('Household shopping list');
     expect($firstList->status)->toBe('active');
     $this->assertDatabaseCount('shopping_lists', 1);
+});
+
+test('duplicate active shopping lists are rejected for the same user', function () {
+    $user = User::factory()->create();
+
+    $user->shoppingLists()->create([
+        'name' => 'Household shopping list',
+        'status' => 'active',
+    ]);
+
+    expect(fn () => $user->shoppingLists()->create([
+        'name' => 'Second active list',
+        'status' => 'active',
+    ]))->toThrow(UniqueConstraintViolationException::class);
 });
 
 test('shopping list items expose the supported priority values', function () {
