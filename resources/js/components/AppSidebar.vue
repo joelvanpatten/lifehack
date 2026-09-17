@@ -5,7 +5,7 @@ import NavUser from '@/components/NavUser.vue';
 import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
 import { type NavItem } from '@/types';
 import {Link, usePage} from '@inertiajs/vue3';
-import {BellIcon, BookOpen, Folder, LayoutGrid, Calendar, Leaf} from 'lucide-vue-next';
+import {BellIcon, BookOpen, Folder, LayoutGrid, Calendar, Leaf, ShoppingCart} from 'lucide-vue-next';
 import AppLogo from './AppLogo.vue';
 import AppSidebarHeader from './AppSidebarHeader.vue';
 import {computed} from "vue";
@@ -16,6 +16,11 @@ const mainNavItems: NavItem[] = [
         title: 'Dashboard',
         href: '/dashboard',
         icon: LayoutGrid,
+    },
+    {
+        title: 'Shopping List',
+        href: '/shopping-list',
+        icon: ShoppingCart,
     },
     {
         title: 'Admin Dashboard',
