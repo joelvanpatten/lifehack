@@ -3,12 +3,11 @@
 use App\Models\ShoppingListItem;
 use App\Models\User;
 use App\Services\Grocery\ShoppingListManager;
-use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
 
-test('a user gets one reusable active shopping list', function () {
+test('a user gets a reusable default shopping list', function () {
     $user = User::factory()->create();
     $manager = app(ShoppingListManager::class);
 
@@ -21,7 +20,7 @@ test('a user gets one reusable active shopping list', function () {
     $this->assertDatabaseCount('shopping_lists', 1);
 });
 
-test('duplicate active shopping lists are rejected for the same user', function () {
+test('a user can have multiple active shopping lists', function () {
     $user = User::factory()->create();
 
     $user->shoppingLists()->create([
@@ -29,14 +28,20 @@ test('duplicate active shopping lists are rejected for the same user', function 
         'status' => 'active',
     ]);
 
-    expect(fn () => $user->shoppingLists()->create([
+    $user->shoppingLists()->create([
         'name' => 'Second active list',
         'status' => 'active',
-    ]))->toThrow(UniqueConstraintViolationException::class);
+    ]);
+
+    $this->assertDatabaseCount('shopping_lists', 2);
 });
 
 test('shopping list items expose the supported priority values', function () {
     expect(ShoppingListItem::PRIORITIES)->toBe(['urgent', 'high', 'medium', 'low']);
+});
+
+test('shopping list items expose the supported type values', function () {
+    expect(ShoppingListItem::TYPES)->toBe(['Protein', 'Veggie', 'Pantry']);
 });
 
 test('next sort order increments from existing list items', function () {

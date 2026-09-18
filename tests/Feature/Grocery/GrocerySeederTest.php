@@ -32,6 +32,7 @@ test('grocery seeder creates starter vendors and demo shopping items', function 
     $milk = $list->items->firstWhere('name', 'milk');
     expect($milk->vendor->slug)->toBe('costco');
     expect($milk->priority)->toBe('medium');
+    expect($milk->shopping_list_item_type)->toBe('Protein');
 
     expect($list->items->pluck('name')->all())->toContain(
         'brown sugar',
@@ -41,8 +42,10 @@ test('grocery seeder creates starter vendors and demo shopping items', function 
         'flea medicine for the cat',
         'creamer',
         'heavy whipping cream',
-        'Pachamama coffee'
+        'pachamama coffee'
     );
 
-    expect($list->items->firstWhere('name', 'Pachamama coffee')->notes)->toBe('whole bean');
+    expect($list->items->firstWhere('name', 'pachamama coffee')->notes)->toBe('whole bean');
+    expect($list->items->firstWhere('name', 'pachamama coffee')->shopping_list_item_type)->toBe('Pantry');
+    expect($list->items->firstWhere('name', 'tomatoes')->shopping_list_item_type)->toBe('Veggie');
 });

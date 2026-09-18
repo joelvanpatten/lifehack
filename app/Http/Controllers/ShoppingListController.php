@@ -10,6 +10,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -17,30 +18,83 @@ class ShoppingListController extends Controller
 {
     public function index(Request $request, ShoppingListManager $lists): Response
     {
-        $list = $lists->getActiveListFor($request->user());
-        $list->load(['items.vendor']);
+        $lists->getDefaultListFor($request->user());
 
-        return Inertia::render('ShoppingList', [
-            'list' => $this->formatList($list),
-            'vendors' => Vendor::orderBy('sort_order')->orderBy('name')->get(['id', 'name', 'slug', 'location_name']),
-            'priorities' => ShoppingListItem::PRIORITIES,
+        return Inertia::render('ShoppingListsIndex', [
+            'lists' => $this->formatLists($lists->getListsFor($request->user())),
         ]);
     }
 
-    public function store(Request $request, ShoppingListManager $lists): RedirectResponse
+    public function show(Request $request, ShoppingList $list, ShoppingListManager $lists): Response
     {
+        $lists->abortUnlessListBelongsToUser($list, $request->user());
+        $list->load(['items.vendor']);
+
+        return Inertia::render('ShoppingList', [
+            'lists' => $this->formatLists($lists->getListsFor($request->user())),
+            'list' => $this->formatList($list),
+            'vendors' => Vendor::orderBy('sort_order')->orderBy('name')->get(['id', 'name', 'slug', 'location_name']),
+            'priorities' => ShoppingListItem::PRIORITIES,
+            'itemTypes' => ShoppingListItem::TYPES,
+        ]);
+    }
+
+    public function storeList(Request $request, ShoppingListManager $lists): RedirectResponse
+    {
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+        ]);
+
+        $list = $lists->createListFor($request->user(), $validated['name']);
+
+        return redirect()->route('shopping-list.show', $list);
+    }
+
+    public function updateList(Request $request, ShoppingList $list, ShoppingListManager $lists): RedirectResponse
+    {
+        $lists->abortUnlessListBelongsToUser($list, $request->user());
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+        ]);
+
+        $list->update([
+            'name' => trim($validated['name']),
+        ]);
+
+        return redirect()->route('shopping-list.show', $list);
+    }
+
+    public function cloneList(Request $request, ShoppingList $list, ShoppingListManager $lists): RedirectResponse
+    {
+        $validated = $request->validate([
+            'name' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $clone = $lists->cloneListFor($request->user(), $list, $validated['name'] ?? null);
+
+        return redirect()->route('shopping-list.show', $clone);
+    }
+
+    public function store(Request $request, ShoppingList $list, ShoppingListManager $lists): RedirectResponse
+    {
+        $lists->abortUnlessListBelongsToUser($list, $request->user());
+
         $validated = $request->validate($this->rules());
-        $list = $lists->getActiveListFor($request->user());
+        $name = ShoppingListItem::normalizeName($validated['name']);
+
+        $this->validateUniqueName($list->id, $name);
 
         $list->items()->create([
-            'name' => trim($validated['name']),
-            'priority' => $validated['priority'],
+            'name' => $name,
+            'priority' => $validated['priority'] ?? null,
+            'shopping_list_item_type' => $validated['shopping_list_item_type'] ?? null,
             'vendor_id' => $validated['vendor_id'] ?? null,
             'notes' => isset($validated['notes']) ? trim($validated['notes']) : null,
             'sort_order' => $lists->nextSortOrder($list),
         ]);
 
-        return redirect()->route('shopping-list.index');
+        return redirect()->route('shopping-list.show', $list);
     }
 
     public function update(Request $request, ShoppingListItem $item, ShoppingListManager $lists): RedirectResponse
@@ -51,7 +105,8 @@ class ShoppingListController extends Controller
         $updates = $validated;
 
         if (array_key_exists('name', $updates)) {
-            $updates['name'] = trim($updates['name']);
+            $updates['name'] = ShoppingListItem::normalizeName($updates['name']);
+            $this->validateUniqueName($item->shopping_list_id, $updates['name'], $item->id);
         }
 
         if (array_key_exists('notes', $updates) && $updates['notes'] !== null) {
@@ -64,15 +119,43 @@ class ShoppingListController extends Controller
 
         $item->update($updates);
 
-        return redirect()->route('shopping-list.index');
+        return redirect()->route('shopping-list.show', $item->shopping_list_id);
+    }
+
+    public function transfer(Request $request, ShoppingListItem $item, ShoppingListManager $lists): RedirectResponse
+    {
+        $lists->abortUnlessItemBelongsToUser($item, $request->user());
+
+        $validated = $request->validate([
+            'target_list_id' => ['required', 'integer', 'exists:shopping_lists,id'],
+            'mode' => ['required', 'string', Rule::in(['move', 'clone'])],
+        ]);
+
+        $targetList = $lists->getListFor($request->user(), (int) $validated['target_list_id']);
+        $this->validateUniqueName($targetList->id, $item->name);
+
+        $attributes = $lists->copyableItemAttributes($item);
+        $attributes['sort_order'] = $lists->nextSortOrder($targetList);
+
+        if ($validated['mode'] === 'clone') {
+            $targetList->items()->create($attributes);
+        } else {
+            $item->update([
+                ...$attributes,
+                'shopping_list_id' => $targetList->id,
+            ]);
+        }
+
+        return redirect()->route('shopping-list.show', $validated['mode'] === 'clone' ? $item->shopping_list_id : $targetList->id);
     }
 
     public function destroy(Request $request, ShoppingListItem $item, ShoppingListManager $lists): RedirectResponse
     {
         $lists->abortUnlessItemBelongsToUser($item, $request->user());
+        $listId = $item->shopping_list_id;
         $item->delete();
 
-        return redirect()->route('shopping-list.index');
+        return redirect()->route('shopping-list.show', $listId);
     }
 
     private function rules(bool $required = true): array
@@ -81,11 +164,42 @@ class ShoppingListController extends Controller
 
         return [
             'name' => [$presence, 'string', 'max:255'],
-            'priority' => [$presence, 'string', Rule::in(ShoppingListItem::PRIORITIES)],
+            'priority' => [...($required ? [] : ['sometimes']), 'nullable', 'string', Rule::in(ShoppingListItem::PRIORITIES)],
+            'shopping_list_item_type' => ['sometimes', 'nullable', 'string', Rule::in(ShoppingListItem::TYPES)],
             'vendor_id' => ['sometimes', 'nullable', 'integer', 'exists:vendors,id'],
             'notes' => ['sometimes', 'nullable', 'string', 'max:1000'],
             'is_completed' => ['sometimes', 'boolean'],
         ];
+    }
+
+    private function validateUniqueName(int $listId, string $name, ?int $exceptItemId = null): void
+    {
+        $query = ShoppingListItem::query()
+            ->where('shopping_list_id', $listId)
+            ->where('name', ShoppingListItem::normalizeName($name));
+
+        if ($exceptItemId !== null) {
+            $query->whereKeyNot($exceptItemId);
+        }
+
+        if ($query->exists()) {
+            throw ValidationException::withMessages([
+                'name' => 'This item is already on the list.',
+            ]);
+        }
+    }
+
+    private function formatLists(iterable $lists): array
+    {
+        return collect($lists)
+            ->map(fn (ShoppingList $list) => [
+                'id' => $list->id,
+                'name' => $list->name,
+                'items_count' => $list->items_count ?? 0,
+                'open_items_count' => $list->open_items_count ?? 0,
+            ])
+            ->values()
+            ->all();
     }
 
     private function formatList(ShoppingList $list): array
@@ -101,6 +215,7 @@ class ShoppingListController extends Controller
                     'name' => $item->name,
                     'notes' => $item->notes,
                     'priority' => $item->priority,
+                    'shopping_list_item_type' => $item->shopping_list_item_type,
                     'is_completed' => $item->is_completed,
                     'vendor_id' => $item->vendor_id,
                     'vendor' => $item->vendor ? [

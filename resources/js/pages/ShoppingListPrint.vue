@@ -7,7 +7,8 @@ interface PrintItem {
     id: number;
     name: string;
     notes: string | null;
-    priority: string;
+    priority: string | null;
+    shopping_list_item_type: string | null;
 }
 
 interface PrintGroup {
@@ -18,6 +19,10 @@ interface PrintGroup {
 
 defineProps<{
     title: string;
+    list: {
+        id: number;
+        name: string;
+    };
     groups: PrintGroup[];
 }>();
 
@@ -31,7 +36,7 @@ const printPage = () => window.print();
         <div class="mx-auto max-w-3xl space-y-6">
             <div class="flex items-center justify-between gap-4 print:hidden">
                 <Button as-child variant="outline">
-                    <Link :href="route('shopping-list.index')">
+                    <Link :href="route('shopping-list.show', list.id)">
                         <ArrowLeft class="mr-2 size-4" />
                         Back
                     </Link>
@@ -44,6 +49,7 @@ const printPage = () => window.print();
 
             <header class="border-b pb-4">
                 <h1 class="text-3xl font-semibold tracking-tight">{{ title }}</h1>
+                <p class="mt-1 text-sm text-zinc-600">{{ list.name }}</p>
             </header>
 
             <section v-for="group in groups" :key="group.slug ?? 'unassigned'" class="break-inside-avoid space-y-3">
@@ -52,7 +58,11 @@ const printPage = () => window.print();
                     <li v-for="item in group.items" :key="item.id" class="flex gap-3 border-b pb-2">
                         <span class="mt-1 size-4 rounded-sm border border-zinc-500"></span>
                         <div>
-                            <div class="font-medium">{{ item.name }} <span class="text-xs uppercase text-zinc-500">{{ item.priority }}</span></div>
+                            <div class="font-medium">
+                                {{ item.name }}
+                                <span v-if="item.shopping_list_item_type" class="text-xs text-zinc-500 uppercase">{{ item.shopping_list_item_type }}</span>
+                                <span v-if="item.priority" class="text-xs text-zinc-500 uppercase">{{ item.priority }}</span>
+                            </div>
                             <div v-if="item.notes" class="text-sm text-zinc-600">{{ item.notes }}</div>
                         </div>
                     </li>

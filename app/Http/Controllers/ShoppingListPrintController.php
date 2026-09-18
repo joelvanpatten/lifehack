@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\ShoppingListItem;
+use App\Models\ShoppingList;
 use App\Models\Vendor;
 use App\Services\Grocery\ShoppingListManager;
 use Illuminate\Http\Request;
@@ -11,9 +12,12 @@ use Inertia\Response;
 
 class ShoppingListPrintController extends Controller
 {
-    public function __invoke(Request $request, ShoppingListManager $lists): Response
+    public function __invoke(Request $request, ShoppingListManager $lists, ?ShoppingList $list = null): Response
     {
-        $list = $lists->getActiveListFor($request->user());
+        $list = $list
+            ? tap($list, fn (ShoppingList $selectedList) => $lists->abortUnlessListBelongsToUser($selectedList, $request->user()))
+            : $lists->getDefaultListFor($request->user());
+
         $list->load(['items.vendor']);
 
         $vendorFilter = $request->query('vendor');
@@ -39,6 +43,10 @@ class ShoppingListPrintController extends Controller
 
         return Inertia::render('ShoppingListPrint', [
             'title' => $title,
+            'list' => [
+                'id' => $list->id,
+                'name' => $list->name,
+            ],
             'groups' => $groups,
         ]);
     }
@@ -52,7 +60,7 @@ class ShoppingListPrintController extends Controller
                 ->where('is_completed', false)
                 ->sortBy(fn (ShoppingListItem $item) => sprintf(
                     '%d-%05d-%s',
-                    array_search($item->priority, ShoppingListItem::PRIORITIES, true),
+                    $this->priorityRank($item->priority),
                     $item->sort_order,
                     $item->name
                 ))
@@ -62,6 +70,7 @@ class ShoppingListPrintController extends Controller
                     'name' => $item->name,
                     'notes' => $item->notes,
                     'priority' => $item->priority,
+                    'shopping_list_item_type' => $item->shopping_list_item_type,
                 ])
                 ->all(),
         ];
@@ -70,5 +79,12 @@ class ShoppingListPrintController extends Controller
     private function vendorRunTitle(Vendor $vendor): string
     {
         return trim($vendor->name.' '.($vendor->location_name ? '- '.$vendor->location_name : '')).' run';
+    }
+
+    private function priorityRank(?string $priority): int
+    {
+        $rank = array_search($priority, ShoppingListItem::PRIORITIES, true);
+
+        return $rank === false ? count(ShoppingListItem::PRIORITIES) : $rank;
     }
 }

@@ -14,7 +14,7 @@ return new class extends Migration
             $table->foreignId('vendor_id')->nullable()->constrained()->nullOnDelete();
             $table->string('name');
             $table->text('notes')->nullable();
-            $table->string('priority')->default('medium');
+            $table->string('priority')->nullable()->default(null);
             $table->boolean('is_completed')->default(false);
             $table->timestamp('completed_at')->nullable();
             $table->unsignedInteger('sort_order')->default(0);
