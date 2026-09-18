@@ -47,3 +47,6 @@ Thumbs.db
 # ─── Project-Specific Files ──────────────────────────
 DeveloperNotes
 !/DeveloperNotes/alphavantage_monthly_VOO.json
+/.agents/handoffs/
+/.agents/plans/
+/.agents/tmp/

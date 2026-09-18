@@ -39,6 +39,20 @@ class ShoppingListController extends Controller
         ]);
     }
 
+    public function edit(Request $request, ShoppingList $list, ShoppingListManager $lists): Response
+    {
+        $lists->abortUnlessListBelongsToUser($list, $request->user());
+        $list->load(['items.vendor']);
+
+        return Inertia::render('ShoppingListEdit', [
+            'lists' => $this->formatLists($lists->getListsFor($request->user())),
+            'list' => $this->formatList($list),
+            'vendors' => Vendor::orderBy('sort_order')->orderBy('name')->get(['id', 'name', 'slug', 'location_name']),
+            'priorities' => ShoppingListItem::PRIORITIES,
+            'itemTypes' => ShoppingListItem::TYPES,
+        ]);
+    }
+
     public function storeList(Request $request, ShoppingListManager $lists): RedirectResponse
     {
         $validated = $request->validate([
@@ -47,7 +61,7 @@ class ShoppingListController extends Controller
 
         $list = $lists->createListFor($request->user(), $validated['name']);
 
-        return redirect()->route('shopping-list.show', $list);
+        return redirect()->route('shopping-list.edit', $list);
     }
 
     public function updateList(Request $request, ShoppingList $list, ShoppingListManager $lists): RedirectResponse
@@ -76,6 +90,14 @@ class ShoppingListController extends Controller
         return redirect()->route('shopping-list.show', $clone);
     }
 
+    public function destroyList(Request $request, ShoppingList $list, ShoppingListManager $lists): RedirectResponse
+    {
+        $lists->abortUnlessListBelongsToUser($list, $request->user());
+        $list->delete();
+
+        return redirect()->route('shopping-list.index');
+    }
+
     public function store(Request $request, ShoppingList $list, ShoppingListManager $lists): RedirectResponse
     {
         $lists->abortUnlessListBelongsToUser($list, $request->user());
@@ -94,7 +116,7 @@ class ShoppingListController extends Controller
             'sort_order' => $lists->nextSortOrder($list),
         ]);
 
-        return redirect()->route('shopping-list.show', $list);
+        return redirect()->route('shopping-list.edit', $list);
     }
 
     public function update(Request $request, ShoppingListItem $item, ShoppingListManager $lists): RedirectResponse
@@ -119,7 +141,7 @@ class ShoppingListController extends Controller
 
         $item->update($updates);
 
-        return redirect()->route('shopping-list.show', $item->shopping_list_id);
+        return redirect()->route('shopping-list.edit', $item->shopping_list_id);
     }
 
     public function transfer(Request $request, ShoppingListItem $item, ShoppingListManager $lists): RedirectResponse
@@ -149,13 +171,80 @@ class ShoppingListController extends Controller
         return redirect()->route('shopping-list.show', $validated['mode'] === 'clone' ? $item->shopping_list_id : $targetList->id);
     }
 
+    public function bulkItems(Request $request, ShoppingList $list, ShoppingListManager $lists): RedirectResponse
+    {
+        $lists->abortUnlessListBelongsToUser($list, $request->user());
+
+        $validated = $request->validate([
+            'item_ids' => ['required', 'array', 'min:1'],
+            'item_ids.*' => ['integer', 'exists:shopping_list_items,id'],
+            'action' => ['required', 'string', Rule::in(['move', 'clone', 'delete'])],
+            'target_list_id' => ['required_if:action,move,clone', 'nullable', 'integer', 'exists:shopping_lists,id'],
+        ]);
+
+        $items = ShoppingListItem::query()
+            ->where('shopping_list_id', $list->id)
+            ->whereIn('id', $validated['item_ids'])
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->get();
+
+        abort_unless($items->count() === count(array_unique($validated['item_ids'])), 404);
+
+        if ($validated['action'] === 'delete') {
+            $itemCount = $items->count();
+
+            ShoppingListItem::query()
+                ->whereIn('id', $items->pluck('id'))
+                ->delete();
+
+            return redirect()
+                ->route('shopping-list.edit', $list)
+                ->with('success', "{$itemCount} selected item(s) deleted.");
+        }
+
+        $targetList = $lists->getListFor($request->user(), (int) $validated['target_list_id']);
+
+        if ($targetList->id === $list->id) {
+            throw ValidationException::withMessages([
+                'target_list_id' => 'Choose a different list for bulk move or clone.',
+            ]);
+        }
+
+        foreach ($items as $item) {
+            $this->validateUniqueName($targetList->id, $item->name);
+        }
+
+        $itemCount = $items->count();
+
+        foreach ($items as $item) {
+            $attributes = $lists->copyableItemAttributes($item);
+            $attributes['sort_order'] = $lists->nextSortOrder($targetList);
+
+            if ($validated['action'] === 'clone') {
+                $targetList->items()->create($attributes);
+            } else {
+                $item->update([
+                    ...$attributes,
+                    'shopping_list_id' => $targetList->id,
+                ]);
+            }
+        }
+
+        $verb = $validated['action'] === 'clone' ? 'cloned' : 'moved';
+
+        return redirect()
+            ->route('shopping-list.edit', $list)
+            ->with('success', "{$itemCount} selected item(s) {$verb} to {$targetList->name}.");
+    }
+
     public function destroy(Request $request, ShoppingListItem $item, ShoppingListManager $lists): RedirectResponse
     {
         $lists->abortUnlessItemBelongsToUser($item, $request->user());
         $listId = $item->shopping_list_id;
         $item->delete();
 
-        return redirect()->route('shopping-list.show', $listId);
+        return redirect()->route('shopping-list.edit', $listId);
     }
 
     private function rules(bool $required = true): array

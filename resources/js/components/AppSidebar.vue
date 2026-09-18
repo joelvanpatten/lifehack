@@ -2,7 +2,7 @@
 import NavFooter from '@/components/NavFooter.vue';
 import NavMain from '@/components/NavMain.vue';
 import NavUser from '@/components/NavUser.vue';
-import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
+import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from '@/components/ui/sidebar';
 import { type NavItem } from '@/types';
 import {Link, usePage} from '@inertiajs/vue3';
 import {BellIcon, BookOpen, Folder, LayoutGrid, Calendar, Leaf, ShoppingCart} from 'lucide-vue-next';
@@ -70,6 +70,12 @@ const footerNavItems: NavItem[] = [
 
 const page = usePage()
 const user = computed(() => page.props.auth.user)
+const { isMobile, setOpenMobile } = useSidebar();
+const closeMobileSidebar = () => {
+    if (isMobile.value) {
+        setOpenMobile(false);
+    }
+};
 const userRoleIndicator = computed(() => {
     if (!user.value || !user.value.roles) {
         return null
@@ -90,7 +96,7 @@ const userRoleIndicator = computed(() => {
             <SidebarMenu>
                 <SidebarMenuItem>
                     <SidebarMenuButton size="lg" as-child>
-                        <Link :href="route('dashboard')">
+                        <Link :href="route('dashboard')" @click="closeMobileSidebar">
                             <AppLogo />
                         </Link>
                     </SidebarMenuButton>

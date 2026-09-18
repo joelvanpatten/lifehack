@@ -2,12 +2,14 @@
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { ArrowRight, Copy, ListPlus } from 'lucide-vue-next';
+import { ArrowRight, Copy, ListPlus, Trash2 } from 'lucide-vue-next';
+import { ref } from 'vue';
 
 interface ShoppingListSummary {
     id: number;
@@ -25,6 +27,8 @@ const breadcrumbs: BreadcrumbItem[] = [{ title: 'Shopping Lists', href: '/shoppi
 const listForm = useForm({
     name: '',
 });
+const listPendingDelete = ref<ShoppingListSummary | null>(null);
+const isDeleteDialogOpen = ref(false);
 
 const createList = () => {
     listForm.post(route('shopping-list.lists.store'), {
@@ -41,6 +45,23 @@ const cloneList = (list: ShoppingListSummary) => {
             preserveScroll: true,
         },
     );
+};
+
+const deleteList = (list: ShoppingListSummary) => {
+    listPendingDelete.value = list;
+    isDeleteDialogOpen.value = true;
+};
+
+const confirmDeleteList = () => {
+    if (!listPendingDelete.value) return;
+
+    router.delete(route('shopping-list.lists.destroy', listPendingDelete.value.id), {
+        preserveScroll: true,
+        onFinish: () => {
+            isDeleteDialogOpen.value = false;
+            listPendingDelete.value = null;
+        },
+    });
 };
 </script>
 
@@ -87,14 +108,38 @@ const cloneList = (list: ShoppingListSummary) => {
                         </div>
 
                         <div class="flex gap-2">
-                            <Button class="flex-1" variant="outline" @click="cloneList(shoppingList)">
+                            <Button class="flex-1 cursor-pointer" variant="outline" @click="cloneList(shoppingList)">
                                 <Copy class="mr-2 size-4" />
                                 Clone list
+                            </Button>
+                            <Button size="icon" variant="outline" class="cursor-pointer" @click="deleteList(shoppingList)">
+                                <Trash2 class="size-4" />
+                                <span class="sr-only">Delete {{ shoppingList.name }}</span>
                             </Button>
                         </div>
                     </CardContent>
                 </Card>
             </div>
+
+            <Dialog v-model:open="isDeleteDialogOpen">
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Delete shopping list?</DialogTitle>
+                        <DialogDescription>
+                            This will permanently delete
+                            <span class="font-medium text-foreground">{{ listPendingDelete?.name }}</span>
+                            and all of its items.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <DialogFooter>
+                        <Button variant="outline" @click="isDeleteDialogOpen = false">Cancel</Button>
+                        <Button variant="destructive" @click="confirmDeleteList">
+                            <Trash2 class="mr-2 size-4" />
+                            Delete list
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
         </div>
     </AppLayout>
 </template>

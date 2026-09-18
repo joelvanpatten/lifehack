@@ -56,6 +56,21 @@ test('authenticated users can view a selected shopping list', function () {
         );
 });
 
+test('authenticated users can view the shopping list edit screen', function () {
+    $user = User::factory()->create();
+    $list = ShoppingList::create(['user_id' => $user->id, 'name' => 'Costco restock']);
+
+    $this->actingAs($user)
+        ->get("/shopping-list/lists/{$list->id}/edit")
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('ShoppingListEdit')
+            ->where('list.id', $list->id)
+            ->where('list.name', 'Costco restock')
+            ->has('lists', 1)
+        );
+});
+
 test('authenticated users can create a shopping list item', function () {
     $user = User::factory()->create();
     $vendor = Vendor::create(['name' => 'Costco', 'slug' => 'costco']);
@@ -69,7 +84,7 @@ test('authenticated users can create a shopping list item', function () {
             'vendor_id' => $vendor->id,
             'notes' => 'two gallons',
         ])
-        ->assertRedirect("/shopping-list/lists/{$list->id}");
+        ->assertRedirect("/shopping-list/lists/{$list->id}/edit");
 
     $this->assertDatabaseHas('shopping_list_items', [
         'name' => 'milk',
@@ -89,7 +104,7 @@ test('authenticated users can create a shopping list item without a priority', f
         ->post("/shopping-list/lists/{$list->id}/items", [
             'name' => 'milk',
         ])
-        ->assertRedirect("/shopping-list/lists/{$list->id}")
+        ->assertRedirect("/shopping-list/lists/{$list->id}/edit")
         ->assertSessionHasNoErrors();
 
     $this->assertDatabaseHas('shopping_list_items', [
@@ -115,12 +130,12 @@ test('shopping list item names are unique per list after normalization', functio
     ]);
 
     $this->actingAs($user)
-        ->from("/shopping-list/lists/{$list->id}")
+        ->from("/shopping-list/lists/{$list->id}/edit")
         ->post("/shopping-list/lists/{$list->id}/items", [
             'name' => ' cheddar cheese ',
             'priority' => 'high',
         ])
-        ->assertRedirect("/shopping-list/lists/{$list->id}")
+        ->assertRedirect("/shopping-list/lists/{$list->id}/edit")
         ->assertSessionHasErrors(['name']);
 
     $this->assertDatabaseCount('shopping_list_items', 1);
@@ -142,7 +157,7 @@ test('shopping list item names may repeat on different lists', function () {
             'name' => 'CHEDDAR CHEESE',
             'priority' => 'high',
         ])
-        ->assertRedirect("/shopping-list/lists/{$secondList->id}")
+        ->assertRedirect("/shopping-list/lists/{$secondList->id}/edit")
         ->assertSessionHasNoErrors();
 
     $this->assertDatabaseCount('shopping_list_items', 2);
@@ -167,7 +182,7 @@ test('users can update priority vendor notes and completion state', function () 
             'notes' => 'whole bean',
             'is_completed' => true,
         ])
-        ->assertRedirect("/shopping-list/lists/{$list->id}");
+        ->assertRedirect("/shopping-list/lists/{$list->id}/edit");
 
     $item->refresh();
 
@@ -193,7 +208,7 @@ test('users can clear a shopping list item priority', function () {
         ->patch("/shopping-list/items/{$item->id}", [
             'priority' => null,
         ])
-        ->assertRedirect("/shopping-list/lists/{$list->id}")
+        ->assertRedirect("/shopping-list/lists/{$list->id}/edit")
         ->assertSessionHasNoErrors();
 
     expect($item->refresh()->priority)->toBeNull();
@@ -216,9 +231,9 @@ test('users cannot rename an item to a duplicate normalized name on the same lis
     ]);
 
     $this->actingAs($user)
-        ->from("/shopping-list/lists/{$list->id}")
+        ->from("/shopping-list/lists/{$list->id}/edit")
         ->patch("/shopping-list/items/{$item->id}", ['name' => 'cheddar cheese'])
-        ->assertRedirect("/shopping-list/lists/{$list->id}")
+        ->assertRedirect("/shopping-list/lists/{$list->id}/edit")
         ->assertSessionHasErrors(['name']);
 
     expect($item->refresh()->name)->toBe('milk');
@@ -300,7 +315,7 @@ test('users can delete their own item', function () {
 
     $this->actingAs($user)
         ->delete("/shopping-list/items/{$item->id}")
-        ->assertRedirect("/shopping-list/lists/{$list->id}");
+        ->assertRedirect("/shopping-list/lists/{$list->id}/edit");
 
     $this->assertDatabaseMissing('shopping_list_items', ['id' => $item->id]);
 });
@@ -351,6 +366,35 @@ test('users cannot rename another users shopping list', function () {
         ->assertNotFound();
 
     expect($list->refresh()->name)->toBe('Private groceries');
+});
+
+test('users can delete one of their shopping lists', function () {
+    $user = User::factory()->create();
+    $list = ShoppingList::create(['user_id' => $user->id, 'name' => 'Old groceries']);
+    $item = ShoppingListItem::create([
+        'shopping_list_id' => $list->id,
+        'name' => 'old milk',
+        'priority' => 'low',
+    ]);
+
+    $this->actingAs($user)
+        ->delete("/shopping-list/lists/{$list->id}")
+        ->assertRedirect('/shopping-list');
+
+    $this->assertDatabaseMissing('shopping_lists', ['id' => $list->id]);
+    $this->assertDatabaseMissing('shopping_list_items', ['id' => $item->id]);
+});
+
+test('users cannot delete another users shopping list', function () {
+    $owner = User::factory()->create();
+    $otherUser = User::factory()->create();
+    $list = ShoppingList::create(['user_id' => $owner->id, 'name' => 'Private groceries']);
+
+    $this->actingAs($otherUser)
+        ->delete("/shopping-list/lists/{$list->id}")
+        ->assertNotFound();
+
+    $this->assertDatabaseHas('shopping_lists', ['id' => $list->id]);
 });
 
 test('users can clone one of their shopping lists', function () {
@@ -427,4 +471,70 @@ test('users can copy a shopping list item to another list', function () {
         'priority' => 'low',
         'shopping_list_item_type' => 'Pantry',
     ]);
+});
+
+test('users can bulk move shopping list items to another list', function () {
+    $user = User::factory()->create();
+    $source = ShoppingList::create(['user_id' => $user->id, 'name' => 'This week']);
+    $target = ShoppingList::create(['user_id' => $user->id, 'name' => 'Next week']);
+    $first = ShoppingListItem::create(['shopping_list_id' => $source->id, 'name' => 'broccoli', 'priority' => 'medium']);
+    $second = ShoppingListItem::create(['shopping_list_id' => $source->id, 'name' => 'rice', 'priority' => 'low']);
+
+    $this->actingAs($user)
+        ->post("/shopping-list/lists/{$source->id}/items/bulk", [
+            'item_ids' => [$first->id, $second->id],
+            'action' => 'move',
+            'target_list_id' => $target->id,
+        ])
+        ->assertRedirect("/shopping-list/lists/{$source->id}/edit")
+        ->assertSessionHas('success', '2 selected item(s) moved to Next week.');
+
+    expect($first->refresh()->shopping_list_id)->toBe($target->id);
+    expect($second->refresh()->shopping_list_id)->toBe($target->id);
+});
+
+test('users can bulk clone shopping list items to another list', function () {
+    $user = User::factory()->create();
+    $source = ShoppingList::create(['user_id' => $user->id, 'name' => 'This week']);
+    $target = ShoppingList::create(['user_id' => $user->id, 'name' => 'Next week']);
+    $item = ShoppingListItem::create([
+        'shopping_list_id' => $source->id,
+        'name' => 'chicken thighs',
+        'priority' => 'high',
+        'shopping_list_item_type' => 'Protein',
+    ]);
+
+    $this->actingAs($user)
+        ->post("/shopping-list/lists/{$source->id}/items/bulk", [
+            'item_ids' => [$item->id],
+            'action' => 'clone',
+            'target_list_id' => $target->id,
+        ])
+        ->assertRedirect("/shopping-list/lists/{$source->id}/edit")
+        ->assertSessionHas('success', '1 selected item(s) cloned to Next week.');
+
+    expect($item->refresh()->shopping_list_id)->toBe($source->id);
+    $this->assertDatabaseHas('shopping_list_items', [
+        'shopping_list_id' => $target->id,
+        'name' => 'chicken thighs',
+        'shopping_list_item_type' => 'Protein',
+    ]);
+});
+
+test('users can bulk delete shopping list items', function () {
+    $user = User::factory()->create();
+    $list = ShoppingList::create(['user_id' => $user->id, 'name' => 'This week']);
+    $first = ShoppingListItem::create(['shopping_list_id' => $list->id, 'name' => 'broccoli', 'priority' => 'medium']);
+    $second = ShoppingListItem::create(['shopping_list_id' => $list->id, 'name' => 'rice', 'priority' => 'low']);
+
+    $this->actingAs($user)
+        ->post("/shopping-list/lists/{$list->id}/items/bulk", [
+            'item_ids' => [$first->id, $second->id],
+            'action' => 'delete',
+        ])
+        ->assertRedirect("/shopping-list/lists/{$list->id}/edit")
+        ->assertSessionHas('success', '2 selected item(s) deleted.');
+
+    $this->assertDatabaseMissing('shopping_list_items', ['id' => $first->id]);
+    $this->assertDatabaseMissing('shopping_list_items', ['id' => $second->id]);
 });

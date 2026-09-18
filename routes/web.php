@@ -34,11 +34,14 @@ Route::middleware(["auth", "verified"])->group(function () {
     Route::get('/shopping-list', [ShoppingListController::class, 'index'])->name('shopping-list.index');
     Route::post('/shopping-list/lists', [ShoppingListController::class, 'storeList'])->name('shopping-list.lists.store');
     Route::get('/shopping-list/lists/{list}', [ShoppingListController::class, 'show'])->name('shopping-list.show');
+    Route::get('/shopping-list/lists/{list}/edit', [ShoppingListController::class, 'edit'])->name('shopping-list.edit');
     Route::patch('/shopping-list/lists/{list}', [ShoppingListController::class, 'updateList'])->name('shopping-list.lists.update');
+    Route::delete('/shopping-list/lists/{list}', [ShoppingListController::class, 'destroyList'])->name('shopping-list.lists.destroy');
     Route::post('/shopping-list/lists/{list}/clone', [ShoppingListController::class, 'cloneList'])->name('shopping-list.lists.clone');
     Route::get('/shopping-list/print', ShoppingListPrintController::class)->name('shopping-list.print');
     Route::get('/shopping-list/lists/{list}/print', ShoppingListPrintController::class)->name('shopping-list.lists.print');
     Route::post('/shopping-list/lists/{list}/items', [ShoppingListController::class, 'store'])->name('shopping-list.items.store');
+    Route::post('/shopping-list/lists/{list}/items/bulk', [ShoppingListController::class, 'bulkItems'])->name('shopping-list.items.bulk');
     Route::patch('/shopping-list/items/{item}', [ShoppingListController::class, 'update'])->name('shopping-list.items.update');
     Route::post('/shopping-list/items/{item}/transfer', [ShoppingListController::class, 'transfer'])->name('shopping-list.items.transfer');
     Route::delete('/shopping-list/items/{item}', [ShoppingListController::class, 'destroy'])->name('shopping-list.items.destroy');
