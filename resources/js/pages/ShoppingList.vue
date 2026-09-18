@@ -111,6 +111,30 @@ const typeCount = (type: string): number => props.list.items.filter((item) => it
 const proteinCount = computed(() => typeCount('Protein'));
 const veggieCount = computed(() => typeCount('Veggie'));
 
+const typeBadgeClass = (type: string | null): string => {
+    const classes: Record<string, string> = {
+        Protein: 'border-amber-400/40 bg-amber-400/10 text-amber-200',
+        Veggie: 'border-emerald-400/40 bg-emerald-400/10 text-emerald-200',
+        Pantry: 'border-sky-400/40 bg-sky-400/10 text-sky-200',
+    };
+
+    return type ? classes[type] : 'border-zinc-600 bg-zinc-900/60 text-zinc-300';
+};
+
+const priorityBadgeClass = (priority: string | null): string => {
+    const classes: Record<string, string> = {
+        urgent: 'border-red-400/50 bg-red-500/10 text-red-200',
+        high: 'border-orange-400/50 bg-orange-500/10 text-orange-200',
+        medium: 'border-cyan-400/40 bg-cyan-500/10 text-cyan-200',
+        low: 'border-zinc-500/50 bg-zinc-900/60 text-zinc-300',
+    };
+
+    return priority ? classes[priority] : 'border-zinc-600 bg-zinc-900/60 text-zinc-300';
+};
+
+const statusBadgeClass = (isCompleted: boolean): string =>
+    isCompleted ? 'border-zinc-600 bg-zinc-900/60 text-zinc-300' : 'border-emerald-400/40 bg-emerald-500/10 text-emerald-200';
+
 const priorityRank = (priority: string | null): number => {
     const rank = props.priorities.indexOf(priority ?? '');
     return rank === -1 ? props.priorities.length : rank;
@@ -188,7 +212,7 @@ const switchList = (listId: string) => {
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="flex flex-1 flex-col gap-6 p-4">
-            <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+            <div class="flex flex-col gap-4 rounded-md border border-sky-400/20 bg-sky-950/20 p-4 shadow-sm lg:flex-row lg:items-start lg:justify-between">
                 <div class="min-w-0">
                     <Button as-child size="sm" variant="ghost" class="-ml-3 mb-2">
                         <Link :href="route('shopping-list.index')">
@@ -239,7 +263,7 @@ const switchList = (listId: string) => {
                                 Edit list
                             </Link>
                         </Button>
-                        <Button as-child variant="outline" class="flex-1">
+                        <Button as-child variant="outline" class="flex-1 border-emerald-400/30 bg-emerald-500/10 text-emerald-100 hover:bg-emerald-500/20">
                             <Link :href="route('shopping-list.lists.print', list.id)">
                                 <Printer class="mr-2 size-4" />
                                 Print
@@ -249,20 +273,27 @@ const switchList = (listId: string) => {
                 </div>
             </div>
 
-            <div class="flex flex-wrap gap-2">
-                <Button as-child size="sm" variant="outline">
+            <div class="flex flex-wrap gap-2 rounded-md border border-emerald-400/20 bg-emerald-950/10 p-3">
+                <Button as-child size="sm" variant="outline" class="border-emerald-400/40 bg-emerald-500/10 text-emerald-100 hover:bg-emerald-500/20">
                     <Link :href="route('shopping-list.lists.print', list.id)">
                         <Printer class="mr-2 size-4" />
                         All
                     </Link>
                 </Button>
-                <Button as-child size="sm" variant="outline">
+                <Button as-child size="sm" variant="outline" class="border-zinc-500/50 bg-zinc-900/60 text-zinc-200 hover:bg-zinc-800">
                     <Link :href="route('shopping-list.lists.print', { list: list.id, vendor: 'unassigned' })">
                         <Printer class="mr-2 size-4" />
                         Unassigned
                     </Link>
                 </Button>
-                <Button v-for="vendor in vendors" :key="vendor.id" as-child size="sm" variant="outline">
+                <Button
+                    v-for="vendor in vendors"
+                    :key="vendor.id"
+                    as-child
+                    size="sm"
+                    variant="outline"
+                    class="border-cyan-400/30 bg-cyan-500/10 text-cyan-100 hover:bg-cyan-500/20"
+                >
                     <Link :href="route('shopping-list.lists.print', { list: list.id, vendor: vendor.slug })">
                         <Printer class="mr-2 size-4" />
                         {{ vendorLabel(vendor) }}
@@ -271,28 +302,28 @@ const switchList = (listId: string) => {
             </div>
 
             <div class="grid gap-3 xl:grid-cols-[minmax(0,1fr)_auto]">
-                <div class="rounded-md border bg-muted/30 p-3">
-                    <div class="mb-2 text-xs font-medium uppercase text-muted-foreground">Store totals</div>
+                <div class="rounded-md border border-emerald-400/20 bg-emerald-950/20 p-3">
+                    <div class="mb-2 text-xs font-medium uppercase text-emerald-200">Store totals</div>
                     <div class="flex flex-wrap gap-2">
                         <span
                             v-for="vendor in vendorCounts"
                             :key="vendor.key"
-                            class="rounded-md border bg-background px-2 py-1 text-xs font-medium text-muted-foreground"
+                            class="rounded-md border border-emerald-400/20 bg-emerald-500/10 px-2 py-1 text-xs font-medium text-emerald-100"
                         >
                             {{ vendor.label }}: {{ vendor.count }}
                         </span>
                     </div>
                 </div>
-                <div class="rounded-md border bg-muted/30 p-3">
-                    <div class="mb-2 text-xs font-medium uppercase text-muted-foreground">Meal planning</div>
+                <div class="rounded-md border border-amber-400/20 bg-amber-950/20 p-3">
+                    <div class="mb-2 text-xs font-medium uppercase text-amber-200">Meal planning</div>
                     <div class="flex flex-wrap gap-2">
-                        <span class="rounded-md border bg-background px-2 py-1 text-xs font-medium text-muted-foreground">Protein: {{ proteinCount }}</span>
-                        <span class="rounded-md border bg-background px-2 py-1 text-xs font-medium text-muted-foreground">Veggies: {{ veggieCount }}</span>
+                        <span class="rounded-md border border-amber-400/30 bg-amber-400/10 px-2 py-1 text-xs font-medium text-amber-100">Protein: {{ proteinCount }}</span>
+                        <span class="rounded-md border border-emerald-400/30 bg-emerald-400/10 px-2 py-1 text-xs font-medium text-emerald-100">Veggies: {{ veggieCount }}</span>
                     </div>
                 </div>
             </div>
 
-            <Card>
+            <Card class="border-sky-400/20 bg-sky-950/10">
                 <CardHeader>
                     <div class="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
                         <div>
@@ -300,22 +331,22 @@ const switchList = (listId: string) => {
                             <CardDescription>Filter and sort this list without editing it.</CardDescription>
                         </div>
                         <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-                            <select v-model="filterStatus" class="h-9 rounded-md border border-input bg-background px-3 text-sm">
+                            <select v-model="filterStatus" class="h-9 rounded-md border border-sky-400/20 bg-sky-950/20 px-3 text-sm">
                                 <option value="open">Open</option>
                                 <option value="completed">Completed</option>
                                 <option value="all">All</option>
                             </select>
-                            <select v-model="filterVendor" class="h-9 rounded-md border border-input bg-background px-3 text-sm">
+                            <select v-model="filterVendor" class="h-9 rounded-md border border-emerald-400/20 bg-emerald-950/20 px-3 text-sm">
                                 <option value="all">All stores</option>
                                 <option value="unassigned">Unassigned store</option>
                                 <option v-for="vendor in vendors" :key="vendor.id" :value="String(vendor.id)">{{ vendorLabel(vendor) }}</option>
                             </select>
-                            <select v-model="filterType" class="h-9 rounded-md border border-input bg-background px-3 text-sm">
+                            <select v-model="filterType" class="h-9 rounded-md border border-amber-400/20 bg-amber-950/20 px-3 text-sm">
                                 <option value="all">All types</option>
                                 <option value="unassigned">Unassigned type</option>
                                 <option v-for="type in itemTypes" :key="type" :value="type">{{ type }}</option>
                             </select>
-                            <select v-model="sortMode" class="h-9 rounded-md border border-input bg-background px-3 text-sm">
+                            <select v-model="sortMode" class="h-9 rounded-md border border-cyan-400/20 bg-cyan-950/20 px-3 text-sm">
                                 <option value="default">List order</option>
                                 <option value="name">Name</option>
                                 <option value="priority">Priority</option>
@@ -326,21 +357,27 @@ const switchList = (listId: string) => {
                     </div>
                 </CardHeader>
                 <CardContent>
-                    <div class="divide-y rounded-md border">
+                    <div class="divide-y divide-sky-400/10 rounded-md border border-sky-400/20">
                         <div
                             v-for="item in displayedItems"
                             :key="item.id"
-                            class="grid gap-2 p-4 md:grid-cols-[minmax(0,1fr)_140px_140px_180px_120px] md:items-center"
+                            class="grid gap-2 p-4 transition-colors hover:bg-sky-500/5 md:grid-cols-[minmax(0,1fr)_140px_140px_180px_120px] md:items-center"
                             :class="{ 'bg-muted/40 text-muted-foreground': item.is_completed }"
                         >
                             <div class="min-w-0">
                                 <div class="font-medium" :class="{ 'line-through': item.is_completed }">{{ item.name }}</div>
                                 <div v-if="item.notes" class="text-sm text-muted-foreground">{{ item.notes }}</div>
                             </div>
-                            <span class="text-sm">{{ item.shopping_list_item_type ?? 'Unassigned type' }}</span>
-                            <span class="text-sm">{{ item.priority ?? 'Unassigned priority' }}</span>
+                            <span class="w-fit rounded-md border px-2 py-1 text-xs font-medium" :class="typeBadgeClass(item.shopping_list_item_type)">
+                                {{ item.shopping_list_item_type ?? 'Unassigned type' }}
+                            </span>
+                            <span class="w-fit rounded-md border px-2 py-1 text-xs font-medium" :class="priorityBadgeClass(item.priority)">
+                                {{ item.priority ?? 'Unassigned priority' }}
+                            </span>
                             <span class="text-sm">{{ vendorLabel(item.vendor) }}</span>
-                            <span class="text-sm">{{ item.is_completed ? 'Completed' : 'Open' }}</span>
+                            <span class="w-fit rounded-md border px-2 py-1 text-xs font-medium" :class="statusBadgeClass(item.is_completed)">
+                                {{ item.is_completed ? 'Completed' : 'Open' }}
+                            </span>
                         </div>
                         <div v-if="displayedItems.length === 0" class="p-6 text-sm text-muted-foreground">No items match this view.</div>
                     </div>

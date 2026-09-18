@@ -11,7 +11,7 @@ import AppLayout from '@/layouts/AppLayout.vue';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { ArrowLeft, Copy, Eye, ShoppingCart, Trash2 } from 'lucide-vue-next';
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 
 interface Vendor {
     id: number;
@@ -72,12 +72,17 @@ const bulkForm = useForm({
     target_list_id: '',
 });
 
+const renameForm = useForm({
+    name: props.list.name,
+});
+
 const selectedIds = ref<number[]>([]);
 const bulkTargetListId = ref('');
 const filterVendor = ref('all');
 const filterType = ref('all');
 const sortMode = ref('default');
 const isBulkDeleteDialogOpen = ref(false);
+const isRenamingList = ref(false);
 
 watch(
     () => props.list.id,
@@ -87,6 +92,8 @@ watch(
         filterVendor.value = 'all';
         filterType.value = 'all';
         sortMode.value = 'default';
+        renameForm.name = props.list.name;
+        isRenamingList.value = false;
     },
 );
 
@@ -127,6 +134,16 @@ const typeCount = (type: string): number => props.list.items.filter((item) => it
 const proteinCount = computed(() => typeCount('Protein'));
 const veggieCount = computed(() => typeCount('Veggie'));
 
+const itemAccentClass = (type: string | null): string => {
+    const classes: Record<string, string> = {
+        Protein: 'border-l-amber-400/70',
+        Veggie: 'border-l-emerald-400/70',
+        Pantry: 'border-l-sky-400/70',
+    };
+
+    return type ? classes[type] : 'border-l-zinc-600';
+};
+
 const priorityRank = (priority: string | null): number => {
     const rank = props.priorities.indexOf(priority ?? '');
     return rank === -1 ? props.priorities.length : rank;
@@ -162,6 +179,42 @@ const submit = () => {
     form.post(route('shopping-list.items.store', props.list.id), {
         preserveScroll: true,
         onSuccess: () => form.reset('name', 'priority', 'shopping_list_item_type', 'notes', 'vendor_id'),
+    });
+};
+
+const focusRenameInput = () => {
+    nextTick(() => document.getElementById('edit-list-name-input')?.focus());
+};
+
+const beginRenameList = () => {
+    renameForm.name = props.list.name;
+    isRenamingList.value = true;
+    focusRenameInput();
+};
+
+const cancelRenameList = () => {
+    renameForm.name = props.list.name;
+    renameForm.clearErrors();
+    isRenamingList.value = false;
+};
+
+const renameList = () => {
+    if (renameForm.processing) return;
+
+    const nextName = renameForm.name.trim();
+
+    if (!nextName || nextName === props.list.name) {
+        cancelRenameList();
+        return;
+    }
+
+    renameForm.name = nextName;
+    renameForm.patch(route('shopping-list.lists.update', props.list.id), {
+        preserveScroll: true,
+        onSuccess: () => {
+            isRenamingList.value = false;
+        },
+        onError: focusRenameInput,
     });
 };
 
@@ -234,7 +287,7 @@ const deleteItem = (item: ShoppingListItem) => {
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="flex flex-1 flex-col gap-6 p-4">
-            <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+            <div class="flex flex-col gap-4 rounded-md border border-sky-400/20 bg-sky-950/20 p-4 shadow-sm lg:flex-row lg:items-start lg:justify-between">
                 <div class="min-w-0">
                     <Button as-child size="sm" variant="ghost" class="-ml-3 mb-2">
                         <Link :href="route('shopping-list.show', list.id)">
@@ -242,7 +295,27 @@ const deleteItem = (item: ShoppingListItem) => {
                             View list
                         </Link>
                     </Button>
-                    <h1 class="text-2xl font-semibold tracking-tight">Edit {{ list.name }}</h1>
+                    <div class="max-w-2xl">
+                        <Input
+                            v-if="isRenamingList"
+                            id="edit-list-name-input"
+                            v-model="renameForm.name"
+                            class="h-auto border-transparent px-0 py-0 text-2xl font-semibold tracking-tight shadow-none focus-visible:border-input focus-visible:px-2 focus-visible:py-1"
+                            aria-label="List name"
+                            @blur="renameList"
+                            @keydown.enter.prevent="renameList"
+                            @keydown.escape.prevent="cancelRenameList"
+                        />
+                        <button
+                            v-else
+                            type="button"
+                            class="-ml-1 max-w-full rounded-md px-1 text-left text-2xl font-semibold tracking-tight hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            @click="beginRenameList"
+                        >
+                            <span class="block truncate">{{ list.name }}</span>
+                        </button>
+                        <InputError :message="renameForm.errors.name" />
+                    </div>
                     <p class="text-sm text-muted-foreground">{{ selectedCount }} selected, {{ list.items.length }} total items</p>
                 </div>
 
@@ -258,7 +331,7 @@ const deleteItem = (item: ShoppingListItem) => {
                             {{ shoppingList.name }} ({{ shoppingList.open_items_count }} open)
                         </option>
                     </select>
-                    <Button as-child variant="outline">
+                    <Button as-child variant="outline" class="border-sky-400/30 bg-sky-500/10 text-sky-100 hover:bg-sky-500/20">
                         <Link :href="route('shopping-list.show', list.id)">
                             <Eye class="mr-2 size-4" />
                             View mode
@@ -268,30 +341,30 @@ const deleteItem = (item: ShoppingListItem) => {
             </div>
 
             <div class="grid gap-3 xl:grid-cols-[minmax(0,1fr)_auto]">
-                <div class="rounded-md border bg-muted/30 p-3">
-                    <div class="mb-2 text-xs font-medium uppercase text-muted-foreground">Store totals</div>
+                <div class="rounded-md border border-emerald-400/20 bg-emerald-950/20 p-3">
+                    <div class="mb-2 text-xs font-medium uppercase text-emerald-200">Store totals</div>
                     <div class="flex flex-wrap gap-2">
                         <span
                             v-for="vendor in vendorCounts"
                             :key="vendor.key"
-                            class="rounded-md border bg-background px-2 py-1 text-xs font-medium text-muted-foreground"
+                            class="rounded-md border border-emerald-400/20 bg-emerald-500/10 px-2 py-1 text-xs font-medium text-emerald-100"
                         >
                             {{ vendor.label }}: {{ vendor.count }}
                         </span>
                     </div>
                 </div>
-                <div class="rounded-md border bg-muted/30 p-3">
-                    <div class="mb-2 text-xs font-medium uppercase text-muted-foreground">Meal planning</div>
+                <div class="rounded-md border border-amber-400/20 bg-amber-950/20 p-3">
+                    <div class="mb-2 text-xs font-medium uppercase text-amber-200">Meal planning</div>
                     <div class="flex flex-wrap gap-2">
-                        <span class="rounded-md border bg-background px-2 py-1 text-xs font-medium text-muted-foreground">Protein: {{ proteinCount }}</span>
-                        <span class="rounded-md border bg-background px-2 py-1 text-xs font-medium text-muted-foreground">Veggies: {{ veggieCount }}</span>
+                        <span class="rounded-md border border-amber-400/30 bg-amber-400/10 px-2 py-1 text-xs font-medium text-amber-100">Protein: {{ proteinCount }}</span>
+                        <span class="rounded-md border border-emerald-400/30 bg-emerald-400/10 px-2 py-1 text-xs font-medium text-emerald-100">Veggies: {{ veggieCount }}</span>
                     </div>
                 </div>
             </div>
 
-            <Card>
+            <Card class="border-teal-400/20 bg-teal-950/10">
                 <CardHeader>
-                    <CardTitle>Add item</CardTitle>
+                    <CardTitle class="text-teal-100">Add item</CardTitle>
                     <CardDescription>Assign type, priority, and optional store.</CardDescription>
                 </CardHeader>
                 <CardContent>
@@ -303,7 +376,7 @@ const deleteItem = (item: ShoppingListItem) => {
                         </div>
                         <div class="space-y-2">
                             <Label for="item-type">Type</Label>
-                            <select id="item-type" v-model="form.shopping_list_item_type" class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm">
+                            <select id="item-type" v-model="form.shopping_list_item_type" class="h-9 w-full rounded-md border border-amber-400/20 bg-amber-950/20 px-3 text-sm">
                                 <option value="">Unassigned</option>
                                 <option v-for="type in itemTypes" :key="type" :value="type">{{ type }}</option>
                             </select>
@@ -311,7 +384,7 @@ const deleteItem = (item: ShoppingListItem) => {
                         </div>
                         <div class="space-y-2">
                             <Label for="item-priority">Priority</Label>
-                            <select id="item-priority" v-model="form.priority" class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm">
+                            <select id="item-priority" v-model="form.priority" class="h-9 w-full rounded-md border border-orange-400/20 bg-orange-950/20 px-3 text-sm">
                                 <option value="">Unassigned</option>
                                 <option v-for="priority in priorities" :key="priority" :value="priority">{{ priority }}</option>
                             </select>
@@ -319,7 +392,7 @@ const deleteItem = (item: ShoppingListItem) => {
                         </div>
                         <div class="space-y-2">
                             <Label for="item-vendor">Store</Label>
-                            <select id="item-vendor" v-model="form.vendor_id" class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm">
+                            <select id="item-vendor" v-model="form.vendor_id" class="h-9 w-full rounded-md border border-emerald-400/20 bg-emerald-950/20 px-3 text-sm">
                                 <option value="">Unassigned</option>
                                 <option v-for="vendor in vendors" :key="vendor.id" :value="vendor.id">{{ vendorLabel(vendor) }}</option>
                             </select>
@@ -331,7 +404,7 @@ const deleteItem = (item: ShoppingListItem) => {
                             <InputError :message="form.errors.notes" />
                         </div>
                         <div class="flex items-end">
-                            <Button type="submit" :disabled="form.processing">
+                            <Button type="submit" :disabled="form.processing" class="bg-teal-500 text-white hover:bg-teal-400">
                                 <ShoppingCart class="mr-2 size-4" />
                                 Add
                             </Button>
@@ -340,25 +413,25 @@ const deleteItem = (item: ShoppingListItem) => {
                 </CardContent>
             </Card>
 
-            <Card>
+            <Card class="border-sky-400/20 bg-gray-800">
                 <CardHeader>
                     <div class="flex flex-col gap-4 2xl:flex-row 2xl:items-start 2xl:justify-between">
                         <div>
-                            <CardTitle>Manage items</CardTitle>
+                            <CardTitle class="text-sky-100">Manage items</CardTitle>
                             <CardDescription>Select rows for bulk move, clone, or delete.</CardDescription>
                         </div>
                         <div class="grid gap-2 sm:grid-cols-3">
-                            <select v-model="filterVendor" class="h-9 rounded-md border border-input bg-background px-3 text-sm">
+                            <select v-model="filterVendor" class="h-9 rounded-md border border-emerald-400/20 bg-emerald-950/20 px-3 text-sm">
                                 <option value="all">All stores</option>
                                 <option value="unassigned">Unassigned store</option>
                                 <option v-for="vendor in vendors" :key="vendor.id" :value="String(vendor.id)">{{ vendorLabel(vendor) }}</option>
                             </select>
-                            <select v-model="filterType" class="h-9 rounded-md border border-input bg-background px-3 text-sm">
+                            <select v-model="filterType" class="h-9 rounded-md border border-amber-400/20 bg-amber-950/20 px-3 text-sm">
                                 <option value="all">All types</option>
                                 <option value="unassigned">Unassigned type</option>
                                 <option v-for="type in itemTypes" :key="type" :value="type">{{ type }}</option>
                             </select>
-                            <select v-model="sortMode" class="h-9 rounded-md border border-input bg-background px-3 text-sm">
+                            <select v-model="sortMode" class="h-9 rounded-md border border-cyan-400/20 bg-cyan-950/20 px-3 text-sm">
                                 <option value="default">List order</option>
                                 <option value="name">Name</option>
                                 <option value="priority">Priority</option>
@@ -369,11 +442,11 @@ const deleteItem = (item: ShoppingListItem) => {
                     </div>
                 </CardHeader>
                 <CardContent class="space-y-4">
-                    <div class="flex flex-col gap-2 rounded-md border bg-muted/30 p-3 lg:flex-row lg:items-center">
-                        <div class="text-sm font-medium">{{ selectedCount }} selected</div>
+                    <div class="flex flex-col gap-2 rounded-md border border-cyan-400/20 bg-cyan-950/20 p-3 lg:flex-row lg:items-center">
+                        <div class="rounded-md border border-cyan-400/30 bg-cyan-500/10 px-2 py-1 text-sm font-medium text-cyan-100">{{ selectedCount }} selected</div>
                         <select
                             v-model="bulkTargetListId"
-                            class="h-9 rounded-md border border-input bg-background px-3 text-sm lg:ml-auto lg:w-72"
+                            class="h-9 rounded-md border border-cyan-400/20 bg-background px-3 text-sm lg:ml-auto lg:w-72"
                             :disabled="otherLists.length === 0"
                         >
                             <option value="">Choose target list</option>
@@ -381,19 +454,19 @@ const deleteItem = (item: ShoppingListItem) => {
                                 {{ shoppingList.name }}
                             </option>
                         </select>
-                        <Button variant="outline" :disabled="selectedCount === 0 || !bulkTargetListId" @click="runBulkAction('move')">Move selected</Button>
-                        <Button variant="outline" :disabled="selectedCount === 0 || !bulkTargetListId" @click="runBulkAction('clone')">
+                        <Button variant="outline" class="border-sky-400/30 bg-sky-500/10 text-sky-100 hover:bg-sky-500/20" :disabled="selectedCount === 0 || !bulkTargetListId" @click="runBulkAction('move')">Move selected</Button>
+                        <Button variant="outline" class="border-amber-400/30 bg-amber-500/10 text-amber-100 hover:bg-amber-500/20" :disabled="selectedCount === 0 || !bulkTargetListId" @click="runBulkAction('clone')">
                             <Copy class="mr-2 size-4" />
                             Clone selected
                         </Button>
-                        <Button variant="outline" :disabled="selectedCount === 0" @click="requestBulkDelete">
+                        <Button variant="outline" class="border-red-400/30 bg-red-500/10 text-red-100 hover:bg-red-500/20" :disabled="selectedCount === 0" @click="requestBulkDelete">
                             <Trash2 class="mr-2 size-4" />
                             Delete selected
                         </Button>
                     </div>
 
-                    <div class="divide-y rounded-md border">
-                        <div class="grid gap-3 bg-muted/40 p-4 text-sm font-medium 2xl:grid-cols-[auto_minmax(150px,1fr)_minmax(150px,0.9fr)_130px_130px_180px_56px] 2xl:items-center">
+                    <div class="divide-y divide-sky-400/10 rounded-md border border-sky-400/20">
+                        <div class="grid gap-3 bg-sky-950/30 p-4 text-sm font-medium text-sky-100 2xl:grid-cols-[auto_minmax(150px,1fr)_minmax(150px,0.9fr)_130px_130px_180px_56px] 2xl:items-center">
                             <Checkbox
                                 :model-value="allDisplayedSelected"
                                 aria-label="Select all visible items"
@@ -409,7 +482,8 @@ const deleteItem = (item: ShoppingListItem) => {
                         <div
                             v-for="item in displayedItems"
                             :key="item.id"
-                            class="grid gap-3 p-4 2xl:grid-cols-[auto_minmax(150px,1fr)_minmax(150px,0.9fr)_130px_130px_180px_56px] 2xl:items-center"
+                            class="grid gap-3 border-l-2 p-4 transition-colors hover:bg-sky-500/5 2xl:grid-cols-[auto_minmax(150px,1fr)_minmax(150px,0.9fr)_130px_130px_180px_56px] 2xl:items-center bg-gray-600"
+                            :class="itemAccentClass(item.shopping_list_item_type)"
                         >
                             <Checkbox
                                 :model-value="selectedIds.includes(item.id)"
@@ -431,7 +505,7 @@ const deleteItem = (item: ShoppingListItem) => {
                             </div>
                             <select
                                 :value="item.shopping_list_item_type ?? ''"
-                                class="h-9 w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm"
+                                class="h-9 w-full min-w-0 rounded-md border border-amber-400/20 bg-amber-950/20 px-3 text-sm"
                                 @change="(event) => updateItem(item, { shopping_list_item_type: (event.target as HTMLSelectElement).value || null })"
                             >
                                 <option value="">Type</option>
@@ -439,7 +513,7 @@ const deleteItem = (item: ShoppingListItem) => {
                             </select>
                             <select
                                 :value="item.priority ?? ''"
-                                class="h-9 w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm"
+                                class="h-9 w-full min-w-0 rounded-md border border-orange-400/20 bg-orange-950/20 px-3 text-sm"
                                 @change="(event) => updateItem(item, { priority: (event.target as HTMLSelectElement).value || null })"
                             >
                                 <option value="">Priority</option>
@@ -447,7 +521,7 @@ const deleteItem = (item: ShoppingListItem) => {
                             </select>
                             <select
                                 :value="item.vendor_id ?? ''"
-                                class="h-9 w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm"
+                                class="h-9 w-full min-w-0 rounded-md border border-emerald-400/20 bg-emerald-950/20 px-3 text-sm"
                                 @change="
                                     (event) =>
                                         updateItem(item, {
