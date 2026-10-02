@@ -15,7 +15,8 @@ return new class extends Migration
             $table->string('status')->default('active');
             $table->timestamps();
 
-            $table->unique(['user_id', 'status']);
+            $table->index('user_id');
+            $table->index('status');
         });
     }
 
