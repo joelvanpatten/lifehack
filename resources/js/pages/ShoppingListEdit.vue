@@ -442,7 +442,7 @@ const deleteItem = (item: ShoppingListItem) => {
                     </div>
                 </CardHeader>
                 <CardContent class="space-y-4">
-                    <div class="flex flex-col gap-2 rounded-md border border-cyan-400/20 bg-cyan-950/20 p-3 lg:flex-row lg:items-center">
+                    <div class="flex flex-col gap-2 rounded-md border border-cyan-300/20 bg-cyan-950/20 p-3 lg:flex-row lg:items-center  bg-zinc-800">
                         <div class="rounded-md border border-cyan-400/30 bg-cyan-500/10 px-2 py-1 text-sm font-medium text-cyan-100">{{ selectedCount }} selected</div>
                         <select
                             v-model="bulkTargetListId"
@@ -465,30 +465,32 @@ const deleteItem = (item: ShoppingListItem) => {
                         </Button>
                     </div>
 
-                    <div class="divide-y divide-sky-400/10 rounded-md border border-sky-400/20">
-                        <div class="grid gap-3 bg-sky-950/30 p-4 text-sm font-medium text-sky-100 2xl:grid-cols-[auto_minmax(150px,1fr)_minmax(150px,0.9fr)_130px_130px_180px_56px] 2xl:items-center">
+                    <div class="divide-y divide-sky-400/10 rounded-md border border-cyan-300/20">
+                        <div class="grid gap-3 p-4 text-sm font-medium text-sky-100 2xl:grid-cols-[auto_minmax(150px,1fr)_minmax(150px,0.9fr)_130px_130px_180px_56px] 2xl:items-center bg-zinc-800">
                             <Checkbox
                                 :model-value="allDisplayedSelected"
                                 aria-label="Select all visible items"
                                 @update:model-value="(value) => toggleDisplayedSelection(Boolean(value))"
+                                class="border-white/50"
                             />
-                            <span>Item</span>
-                            <span>Notes</span>
-                            <span>Type</span>
-                            <span>Priority</span>
-                            <span>Store</span>
+                            <span class="font-bold underline">Item</span>
+                            <span class="font-bold underline">Notes</span>
+                            <span class="font-bold underline">Type</span>
+                            <span class="font-bold underline">Priority</span>
+                            <span class="font-bold underline">Store</span>
                             <span class="sr-only">Delete</span>
                         </div>
                         <div
                             v-for="item in displayedItems"
                             :key="item.id"
-                            class="grid gap-3 border-l-2 p-4 transition-colors hover:bg-sky-500/5 2xl:grid-cols-[auto_minmax(150px,1fr)_minmax(150px,0.9fr)_130px_130px_180px_56px] 2xl:items-center bg-gray-600"
+                            class="grid gap-3 border-l-2 p-4 transition-colors hover:bg-sky-500/5 2xl:grid-cols-[auto_minmax(150px,1fr)_minmax(150px,0.9fr)_130px_130px_180px_56px] 2xl:items-center bg-zinc-700"
                             :class="itemAccentClass(item.shopping_list_item_type)"
                         >
                             <Checkbox
                                 :model-value="selectedIds.includes(item.id)"
                                 :aria-label="`Select ${item.name}`"
                                 @update:model-value="(value) => toggleItemSelection(item, Boolean(value))"
+                                class="border-white/50"
                             />
                             <div class="min-w-0">
                                 <div class="font-medium">{{ item.name }}</div>
@@ -505,7 +507,7 @@ const deleteItem = (item: ShoppingListItem) => {
                             </div>
                             <select
                                 :value="item.shopping_list_item_type ?? ''"
-                                class="h-9 w-full min-w-0 rounded-md border border-amber-400/20 bg-amber-950/20 px-3 text-sm"
+                                class="h-9 w-full min-w-0 rounded-md border border-zinc-300/30 bg-zinc-950/20 px-3 text-sm"
                                 @change="(event) => updateItem(item, { shopping_list_item_type: (event.target as HTMLSelectElement).value || null })"
                             >
                                 <option value="">Type</option>
@@ -513,7 +515,7 @@ const deleteItem = (item: ShoppingListItem) => {
                             </select>
                             <select
                                 :value="item.priority ?? ''"
-                                class="h-9 w-full min-w-0 rounded-md border border-orange-400/20 bg-orange-950/20 px-3 text-sm"
+                                class="h-9 w-full min-w-0 rounded-md border  border-zinc-300/30 bg-zinc-950/20 px-3 text-sm"
                                 @change="(event) => updateItem(item, { priority: (event.target as HTMLSelectElement).value || null })"
                             >
                                 <option value="">Priority</option>
