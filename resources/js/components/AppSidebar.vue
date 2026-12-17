@@ -5,7 +5,7 @@ import NavUser from '@/components/NavUser.vue';
 import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from '@/components/ui/sidebar';
 import { type NavItem } from '@/types';
 import {Link, usePage} from '@inertiajs/vue3';
-import {BellIcon, BookOpen, Folder, LayoutGrid, Calendar, Leaf, ShoppingCart} from 'lucide-vue-next';
+import {BellIcon, BookOpen, Folder, LayoutGrid, Calendar, Leaf, ShoppingCart, Landmark} from 'lucide-vue-next';
 import AppLogo from './AppLogo.vue';
 import AppSidebarHeader from './AppSidebarHeader.vue';
 import {computed} from "vue";
@@ -52,6 +52,12 @@ const mainNavItems: NavItem[] = [
         title: 'FinnTest',
         href: '/finntest',
         icon: Leaf,
+    },
+    {
+        title: 'Financial Health Dashboard',
+        href: '/fin-dashboard',
+        icon: Landmark, // Re-using LayoutGrid for now, can be changed later if a specific icon is needed
+        adminOnly: true,
     },
 ];
 

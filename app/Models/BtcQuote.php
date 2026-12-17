@@ -16,5 +16,14 @@ class BtcQuote extends Model
         'close',
         'volume',
         'quote_date',
+        'source',
+        'as_of_date',
+        'fetched_at',
+    ];
+
+    protected $casts = [
+        'quote_date' => 'date:Y-m-d',
+        'as_of_date' => 'date:Y-m-d',
+        'fetched_at' => 'datetime',
     ];
 }

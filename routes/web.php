@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\AdminDashboardController;
+use App\Http\Controllers\AlphaVantageController;
 use App\Http\Controllers\TestController;
 use App\Http\Controllers\QuoteController;
 use App\Http\Controllers\RatioGraphController;
@@ -20,7 +21,11 @@ Route::middleware(["auth", "verified"])->group(function () {
         return Inertia::render("Dashboard");
     })->name("dashboard");
     Route::get("/finntest", [TestController::class, "test"]);
+    Route::get("/fin-dashboard", [TestController::class, "financialDashboard"]);
     Route::get("/ratio-graph", [RatioGraphController::class, "show"])->name("ratio.graph");
+    Route::get("/alpha-show", [AlphaVantageController::class, "show"])->name("alpha.show");
+    // Disabled to protect the AlphaVantage quota; uncomment for manual API testing.
+    // Route::get("/alpha-test/{symbol?}", [AlphaVantageController::class, "test"])->name("alpha.test");
     Route::get("/quote/{provider}/{symbol}", [QuoteController::class, "getQuote"])->name("quote.get");
     Route::get("/notifications", function () {
         return Inertia::render("Notifications");

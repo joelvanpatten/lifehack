@@ -23,7 +23,8 @@ const fetchStockPrice = async () => {
 };
 
 onMounted(() => {
-    fetchStockPrice();
+    // UNCOMMENT TO USE - commented out so I don't burn through API requests
+    // fetchStockPrice(); 
     // setInterval(fetchStockPrice, 60000); // Refresh every 60 seconds
 });
 </script>
