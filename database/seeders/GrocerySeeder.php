@@ -32,7 +32,7 @@ class GrocerySeeder extends Seeder
         }
     }
 
-    private function getUser(string $email): ?User 
+    private function getUser(string $email): ?User
     {
         $user = User::where('email', $email)->first();
 
@@ -51,15 +51,15 @@ class GrocerySeeder extends Seeder
         );
 
         $items = [
-            ['name' => 'brown sugar', 'notes' => null, 'vendor_id' => null, 'shopping_list_item_type' => 'Pantry'],
-            ['name' => 'hamburger buns', 'notes' => null, 'vendor_id' => null, 'shopping_list_item_type' => 'Pantry'],
-            ['name' => 'tomatoes', 'notes' => null, 'vendor_id' => null, 'shopping_list_item_type' => 'Veggie'],
-            ['name' => 'frozen tater tots', 'notes' => null, 'vendor_id' => null, 'shopping_list_item_type' => 'Pantry'],
-            ['name' => 'flea medicine for the cat', 'notes' => null, 'vendor_id' => null, 'shopping_list_item_type' => null],
-            ['name' => 'milk', 'notes' => null, 'vendor_id' => $costco->id, 'shopping_list_item_type' => 'Protein'],
-            ['name' => 'creamer', 'notes' => null, 'vendor_id' => null, 'shopping_list_item_type' => null],
-            ['name' => 'heavy whipping cream', 'notes' => null, 'vendor_id' => null, 'shopping_list_item_type' => null],
-            ['name' => 'Pachamama coffee', 'notes' => 'whole bean', 'vendor_id' => null, 'shopping_list_item_type' => 'Pantry'],
+            ['name' => 'brown sugar', 'notes' => null, 'vendor_id' => null, 'food_group' => 'other', 'storage_type' => 'shelf_stable'],
+            ['name' => 'hamburger buns', 'notes' => null, 'vendor_id' => null, 'food_group' => 'grain', 'storage_type' => 'perishable'],
+            ['name' => 'tomatoes', 'notes' => null, 'vendor_id' => null, 'food_group' => 'veggie', 'storage_type' => 'perishable'],
+            ['name' => 'frozen tater tots', 'notes' => null, 'vendor_id' => null, 'food_group' => 'other', 'storage_type' => 'frozen'],
+            ['name' => 'flea medicine for the cat', 'notes' => null, 'vendor_id' => null, 'food_group' => null, 'storage_type' => null],
+            ['name' => 'milk', 'notes' => null, 'vendor_id' => $costco->id, 'food_group' => 'dairy', 'storage_type' => 'perishable'],
+            ['name' => 'creamer', 'notes' => null, 'vendor_id' => null, 'food_group' => 'dairy', 'storage_type' => 'perishable'],
+            ['name' => 'heavy whipping cream', 'notes' => null, 'vendor_id' => null, 'food_group' => 'dairy', 'storage_type' => 'perishable'],
+            ['name' => 'Pachamama coffee', 'notes' => 'whole bean', 'vendor_id' => null, 'food_group' => 'other', 'storage_type' => 'shelf_stable'],
         ];
 
         foreach ($items as $index => $item) {
@@ -68,7 +68,8 @@ class GrocerySeeder extends Seeder
                 [
                     'notes' => $item['notes'],
                     'vendor_id' => $item['vendor_id'],
-                    'shopping_list_item_type' => $item['shopping_list_item_type'],
+                    'food_group' => $item['food_group'],
+                    'storage_type' => $item['storage_type'],
                     'priority' => 'medium',
                     'sort_order' => ($index + 1) * 10,
                 ]

@@ -8,7 +8,9 @@ interface PrintItem {
     name: string;
     notes: string | null;
     priority: string | null;
-    shopping_list_item_type: string | null;
+    food_group: string | null;
+    storage_type: string | null;
+    diet_macros: string[];
 }
 
 interface PrintGroup {
@@ -25,6 +27,15 @@ defineProps<{
     };
     groups: PrintGroup[];
 }>();
+
+const formatLabel = (value: string | null): string => {
+    if (!value) return '';
+
+    return value
+        .split('_')
+        .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+        .join(' ');
+};
 
 const printPage = () => window.print();
 </script>
@@ -60,7 +71,9 @@ const printPage = () => window.print();
                         <div>
                             <div class="font-medium">
                                 {{ item.name }}
-                                <span v-if="item.shopping_list_item_type" class="text-xs text-zinc-500 uppercase">{{ item.shopping_list_item_type }}</span>
+                                <span v-if="item.food_group" class="text-xs text-zinc-500 uppercase">{{ formatLabel(item.food_group) }}</span>
+                                <span v-if="item.storage_type" class="text-xs text-zinc-500 uppercase">{{ formatLabel(item.storage_type) }}</span>
+                                <span v-for="macro in item.diet_macros" :key="macro" class="text-xs text-zinc-500 uppercase">{{ formatLabel(macro) }}</span>
                                 <span v-if="item.priority" class="text-xs text-zinc-500 uppercase">{{ item.priority }}</span>
                             </div>
                             <div v-if="item.notes" class="text-sm text-zinc-600">{{ item.notes }}</div>

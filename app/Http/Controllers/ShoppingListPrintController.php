@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\ShoppingListItem;
 use App\Models\ShoppingList;
+use App\Models\ShoppingListItem;
 use App\Models\Vendor;
 use App\Services\Grocery\ShoppingListManager;
 use Illuminate\Http\Request;
@@ -70,7 +70,9 @@ class ShoppingListPrintController extends Controller
                     'name' => $item->name,
                     'notes' => $item->notes,
                     'priority' => $item->priority,
-                    'shopping_list_item_type' => $item->shopping_list_item_type,
+                    'food_group' => $item->food_group,
+                    'storage_type' => $item->storage_type,
+                    'diet_macros' => $item->diet_macros ?? [],
                 ])
                 ->all(),
         ];

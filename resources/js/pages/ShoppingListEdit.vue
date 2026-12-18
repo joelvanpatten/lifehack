@@ -32,7 +32,9 @@ interface ShoppingListItem {
     name: string;
     notes: string | null;
     priority: string | null;
-    shopping_list_item_type: string | null;
+    food_group: string | null;
+    storage_type: string | null;
+    diet_macros: string[];
     is_completed: boolean;
     vendor_id: number | null;
     vendor: Vendor | null;
@@ -47,7 +49,9 @@ const props = defineProps<{
     };
     vendors: Vendor[];
     priorities: string[];
-    itemTypes: string[];
+    foodGroups: string[];
+    storageTypes: string[];
+    dietMacros: string[];
 }>();
 
 const { error } = useFlashMessages();
@@ -61,7 +65,9 @@ const breadcrumbs: BreadcrumbItem[] = [
 const form = useForm({
     name: '',
     priority: '',
-    shopping_list_item_type: '',
+    food_group: '',
+    storage_type: '',
+    diet_macros: [] as string[],
     vendor_id: '',
     notes: '',
 });
@@ -79,7 +85,9 @@ const renameForm = useForm({
 const selectedIds = ref<number[]>([]);
 const bulkTargetListId = ref('');
 const filterVendor = ref('all');
-const filterType = ref('all');
+const filterFoodGroup = ref('all');
+const filterStorageType = ref('all');
+const filterDietMacro = ref('all');
 const sortMode = ref('default');
 const isBulkDeleteDialogOpen = ref(false);
 const isRenamingList = ref(false);
@@ -90,7 +98,9 @@ watch(
         selectedIds.value = [];
         bulkTargetListId.value = '';
         filterVendor.value = 'all';
-        filterType.value = 'all';
+        filterFoodGroup.value = 'all';
+        filterStorageType.value = 'all';
+        filterDietMacro.value = 'all';
         sortMode.value = 'default';
         renameForm.name = props.list.name;
         isRenamingList.value = false;
@@ -130,18 +140,45 @@ const vendorCounts = computed(() => {
     ];
 });
 
-const typeCount = (type: string): number => props.list.items.filter((item) => item.shopping_list_item_type === type).length;
-const proteinCount = computed(() => typeCount('Protein'));
-const veggieCount = computed(() => typeCount('Veggie'));
+const foodGroupCount = (group: string): number => props.list.items.filter((item) => item.food_group === group).length;
+const proteinCount = computed(() => foodGroupCount('protein'));
+const veggieCount = computed(() => foodGroupCount('veggie'));
 
-const itemAccentClass = (type: string | null): string => {
+const formatLabel = (value: string | null): string => {
+    if (!value) return 'Unassigned';
+
+    return value
+        .split('_')
+        .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+        .join(' ');
+};
+
+const toggleFormDietMacro = (macro: string) => {
+    form.diet_macros = form.diet_macros.includes(macro)
+        ? form.diet_macros.filter((value) => value !== macro)
+        : [...form.diet_macros, macro];
+};
+
+const toggleItemDietMacro = (item: ShoppingListItem, macro: string) => {
+    const next = item.diet_macros.includes(macro)
+        ? item.diet_macros.filter((value) => value !== macro)
+        : [...item.diet_macros, macro];
+
+    updateItem(item, { diet_macros: next });
+};
+
+const itemAccentClass = (foodGroup: string | null): string => {
     const classes: Record<string, string> = {
-        Protein: 'border-l-amber-400/70',
-        Veggie: 'border-l-emerald-400/70',
-        Pantry: 'border-l-sky-400/70',
+        protein: 'border-l-amber-400/70',
+        veggie: 'border-l-emerald-400/70',
+        grain: 'border-l-yellow-400/70',
+        dairy: 'border-l-sky-400/70',
+        condiment: 'border-l-orange-400/70',
+        spices: 'border-l-rose-400/70',
+        other: 'border-l-zinc-400/70',
     };
 
-    return type ? classes[type] : 'border-l-zinc-600';
+    return foodGroup ? classes[foodGroup] ?? 'border-l-zinc-600' : 'border-l-zinc-600';
 };
 
 const priorityRank = (priority: string | null): number => {
@@ -153,8 +190,12 @@ const displayedItems = computed(() => {
     const items = props.list.items.filter((item) => {
         if (filterVendor.value === 'unassigned' && item.vendor_id !== null) return false;
         if (filterVendor.value !== 'all' && filterVendor.value !== 'unassigned' && item.vendor_id !== Number(filterVendor.value)) return false;
-        if (filterType.value === 'unassigned' && item.shopping_list_item_type !== null) return false;
-        if (filterType.value !== 'all' && filterType.value !== 'unassigned' && item.shopping_list_item_type !== filterType.value) return false;
+        if (filterFoodGroup.value === 'unassigned' && item.food_group !== null) return false;
+        if (filterFoodGroup.value !== 'all' && filterFoodGroup.value !== 'unassigned' && item.food_group !== filterFoodGroup.value) return false;
+        if (filterStorageType.value === 'unassigned' && item.storage_type !== null) return false;
+        if (filterStorageType.value !== 'all' && filterStorageType.value !== 'unassigned' && item.storage_type !== filterStorageType.value) return false;
+        if (filterDietMacro.value === 'unassigned' && item.diet_macros.length > 0) return false;
+        if (filterDietMacro.value !== 'all' && filterDietMacro.value !== 'unassigned' && !item.diet_macros.includes(filterDietMacro.value)) return false;
 
         return true;
     });
@@ -163,8 +204,11 @@ const displayedItems = computed(() => {
         if (sortMode.value === 'name') return first.name.localeCompare(second.name);
         if (sortMode.value === 'priority') return priorityRank(first.priority) - priorityRank(second.priority) || first.name.localeCompare(second.name);
         if (sortMode.value === 'vendor') return vendorLabel(first.vendor).localeCompare(vendorLabel(second.vendor)) || first.name.localeCompare(second.name);
-        if (sortMode.value === 'type') {
-            return (first.shopping_list_item_type ?? 'Unassigned').localeCompare(second.shopping_list_item_type ?? 'Unassigned') || first.name.localeCompare(second.name);
+        if (sortMode.value === 'food_group') {
+            return formatLabel(first.food_group).localeCompare(formatLabel(second.food_group)) || first.name.localeCompare(second.name);
+        }
+        if (sortMode.value === 'storage_type') {
+            return formatLabel(first.storage_type).localeCompare(formatLabel(second.storage_type)) || first.name.localeCompare(second.name);
         }
 
         return 0;
@@ -178,7 +222,7 @@ const allDisplayedSelected = computed(
 const submit = () => {
     form.post(route('shopping-list.items.store', props.list.id), {
         preserveScroll: true,
-        onSuccess: () => form.reset('name', 'priority', 'shopping_list_item_type', 'notes', 'vendor_id'),
+        onSuccess: () => form.reset('name', 'priority', 'food_group', 'storage_type', 'diet_macros', 'notes', 'vendor_id'),
     });
 };
 
@@ -224,7 +268,7 @@ const switchList = (listId: string) => {
     router.visit(route('shopping-list.edit', Number(listId)));
 };
 
-const updateItem = (item: ShoppingListItem, updates: Partial<ShoppingListItem>) => {
+const updateItem = (item: ShoppingListItem, updates: Record<string, any>) => {
     router.patch(route('shopping-list.items.update', item.id), updates, {
         preserveScroll: true,
     });
@@ -365,49 +409,76 @@ const deleteItem = (item: ShoppingListItem) => {
             <Card class="border-teal-400/20 bg-teal-950/10">
                 <CardHeader>
                     <CardTitle class="text-teal-100">Add item</CardTitle>
-                    <CardDescription>Assign type, priority, and optional store.</CardDescription>
+                    <CardDescription>Assign food group, storage type, priority, and optional store.</CardDescription>
                 </CardHeader>
                 <CardContent>
-                    <form class="grid gap-4 xl:grid-cols-[minmax(0,1.4fr)_150px_150px_220px_minmax(0,1fr)_auto]" @submit.prevent="submit">
-                        <div class="space-y-2">
-                            <Label for="item-name">Item</Label>
-                            <Input id="item-name" v-model="form.name" />
-                            <InputError :message="form.errors.name" />
+                    <form class="space-y-4" @submit.prevent="submit">
+                        <div class="grid gap-4 xl:grid-cols-[minmax(0,1.4fr)_150px_150px_150px_220px_minmax(0,1fr)_auto]">
+                            <div class="space-y-2">
+                                <Label for="item-name">Item</Label>
+                                <Input id="item-name" v-model="form.name" />
+                                <InputError :message="form.errors.name" />
+                            </div>
+                            <div class="space-y-2">
+                                <Label for="item-food-group">Food group</Label>
+                                <select id="item-food-group" v-model="form.food_group" class="h-9 w-full rounded-md border border-amber-400/20 bg-amber-950/20 px-3 text-sm">
+                                    <option value="">Unassigned</option>
+                                    <option v-for="group in foodGroups" :key="group" :value="group">{{ formatLabel(group) }}</option>
+                                </select>
+                                <InputError :message="form.errors.food_group" />
+                            </div>
+                            <div class="space-y-2">
+                                <Label for="item-storage-type">Storage</Label>
+                                <select id="item-storage-type" v-model="form.storage_type" class="h-9 w-full rounded-md border border-violet-400/20 bg-violet-950/20 px-3 text-sm">
+                                    <option value="">Unassigned</option>
+                                    <option v-for="storageType in storageTypes" :key="storageType" :value="storageType">{{ formatLabel(storageType) }}</option>
+                                </select>
+                                <InputError :message="form.errors.storage_type" />
+                            </div>
+                            <div class="space-y-2">
+                                <Label for="item-priority">Priority</Label>
+                                <select id="item-priority" v-model="form.priority" class="h-9 w-full rounded-md border border-orange-400/20 bg-orange-950/20 px-3 text-sm">
+                                    <option value="">Unassigned</option>
+                                    <option v-for="priority in priorities" :key="priority" :value="priority">{{ priority }}</option>
+                                </select>
+                                <InputError :message="form.errors.priority" />
+                            </div>
+                            <div class="space-y-2">
+                                <Label for="item-vendor">Store</Label>
+                                <select id="item-vendor" v-model="form.vendor_id" class="h-9 w-full rounded-md border border-emerald-400/20 bg-emerald-950/20 px-3 text-sm">
+                                    <option value="">Unassigned</option>
+                                    <option v-for="vendor in vendors" :key="vendor.id" :value="vendor.id">{{ vendorLabel(vendor) }}</option>
+                                </select>
+                                <InputError :message="form.errors.vendor_id" />
+                            </div>
+                            <div class="space-y-2">
+                                <Label for="item-notes">Notes</Label>
+                                <Input id="item-notes" v-model="form.notes" />
+                                <InputError :message="form.errors.notes" />
+                            </div>
+                            <div class="flex items-end">
+                                <Button type="submit" :disabled="form.processing" class="bg-teal-500 text-white hover:bg-teal-400">
+                                    <ShoppingCart class="mr-2 size-4" />
+                                    Add
+                                </Button>
+                            </div>
                         </div>
                         <div class="space-y-2">
-                            <Label for="item-type">Type</Label>
-                            <select id="item-type" v-model="form.shopping_list_item_type" class="h-9 w-full rounded-md border border-amber-400/20 bg-amber-950/20 px-3 text-sm">
-                                <option value="">Unassigned</option>
-                                <option v-for="type in itemTypes" :key="type" :value="type">{{ type }}</option>
-                            </select>
-                            <InputError :message="form.errors.shopping_list_item_type" />
-                        </div>
-                        <div class="space-y-2">
-                            <Label for="item-priority">Priority</Label>
-                            <select id="item-priority" v-model="form.priority" class="h-9 w-full rounded-md border border-orange-400/20 bg-orange-950/20 px-3 text-sm">
-                                <option value="">Unassigned</option>
-                                <option v-for="priority in priorities" :key="priority" :value="priority">{{ priority }}</option>
-                            </select>
-                            <InputError :message="form.errors.priority" />
-                        </div>
-                        <div class="space-y-2">
-                            <Label for="item-vendor">Store</Label>
-                            <select id="item-vendor" v-model="form.vendor_id" class="h-9 w-full rounded-md border border-emerald-400/20 bg-emerald-950/20 px-3 text-sm">
-                                <option value="">Unassigned</option>
-                                <option v-for="vendor in vendors" :key="vendor.id" :value="vendor.id">{{ vendorLabel(vendor) }}</option>
-                            </select>
-                            <InputError :message="form.errors.vendor_id" />
-                        </div>
-                        <div class="space-y-2">
-                            <Label for="item-notes">Notes</Label>
-                            <Input id="item-notes" v-model="form.notes" />
-                            <InputError :message="form.errors.notes" />
-                        </div>
-                        <div class="flex items-end">
-                            <Button type="submit" :disabled="form.processing" class="bg-teal-500 text-white hover:bg-teal-400">
-                                <ShoppingCart class="mr-2 size-4" />
-                                Add
-                            </Button>
+                            <Label>Diet macros</Label>
+                            <div class="flex flex-wrap gap-2">
+                                <button
+                                    v-for="macro in dietMacros"
+                                    :key="macro"
+                                    type="button"
+                                    class="rounded-md border px-2 py-1 text-xs font-medium transition-colors"
+                                    :class="form.diet_macros.includes(macro) ? 'border-lime-400/50 bg-lime-500/20 text-lime-100' : 'border-zinc-600 bg-zinc-900/40 text-zinc-300 hover:bg-zinc-800'"
+                                    :aria-pressed="form.diet_macros.includes(macro)"
+                                    @click="toggleFormDietMacro(macro)"
+                                >
+                                    {{ formatLabel(macro) }}
+                                </button>
+                            </div>
+                            <InputError :message="form.errors.diet_macros" />
                         </div>
                     </form>
                 </CardContent>
@@ -420,23 +491,34 @@ const deleteItem = (item: ShoppingListItem) => {
                             <CardTitle class="text-sky-100">Manage items</CardTitle>
                             <CardDescription>Select rows for bulk move, clone, or delete.</CardDescription>
                         </div>
-                        <div class="grid gap-2 sm:grid-cols-3">
+                        <div class="grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
                             <select v-model="filterVendor" class="h-9 rounded-md border border-emerald-400/20 bg-emerald-950/20 px-3 text-sm">
                                 <option value="all">All stores</option>
                                 <option value="unassigned">Unassigned store</option>
                                 <option v-for="vendor in vendors" :key="vendor.id" :value="String(vendor.id)">{{ vendorLabel(vendor) }}</option>
                             </select>
-                            <select v-model="filterType" class="h-9 rounded-md border border-amber-400/20 bg-amber-950/20 px-3 text-sm">
-                                <option value="all">All types</option>
-                                <option value="unassigned">Unassigned type</option>
-                                <option v-for="type in itemTypes" :key="type" :value="type">{{ type }}</option>
+                            <select v-model="filterFoodGroup" class="h-9 rounded-md border border-amber-400/20 bg-amber-950/20 px-3 text-sm">
+                                <option value="all">All food groups</option>
+                                <option value="unassigned">Unassigned food group</option>
+                                <option v-for="group in foodGroups" :key="group" :value="group">{{ formatLabel(group) }}</option>
+                            </select>
+                            <select v-model="filterStorageType" class="h-9 rounded-md border border-violet-400/20 bg-violet-950/20 px-3 text-sm">
+                                <option value="all">All storage types</option>
+                                <option value="unassigned">Unassigned storage</option>
+                                <option v-for="storageType in storageTypes" :key="storageType" :value="storageType">{{ formatLabel(storageType) }}</option>
+                            </select>
+                            <select v-model="filterDietMacro" class="h-9 rounded-md border border-lime-400/20 bg-lime-950/20 px-3 text-sm">
+                                <option value="all">All macros</option>
+                                <option value="unassigned">No macro tags</option>
+                                <option v-for="macro in dietMacros" :key="macro" :value="macro">{{ formatLabel(macro) }}</option>
                             </select>
                             <select v-model="sortMode" class="h-9 rounded-md border border-cyan-400/20 bg-cyan-950/20 px-3 text-sm">
                                 <option value="default">List order</option>
                                 <option value="name">Name</option>
                                 <option value="priority">Priority</option>
                                 <option value="vendor">Store</option>
-                                <option value="type">Type</option>
+                                <option value="food_group">Food group</option>
+                                <option value="storage_type">Storage</option>
                             </select>
                         </div>
                     </div>
@@ -466,7 +548,7 @@ const deleteItem = (item: ShoppingListItem) => {
                     </div>
 
                     <div class="divide-y divide-sky-400/10 rounded-md border border-cyan-300/20">
-                        <div class="grid gap-3 p-4 text-sm font-medium text-sky-100 2xl:grid-cols-[auto_minmax(150px,1fr)_minmax(150px,0.9fr)_130px_130px_180px_56px] 2xl:items-center bg-zinc-800">
+                        <div class="grid gap-3 p-4 text-sm font-medium text-sky-100 2xl:grid-cols-[auto_minmax(140px,1fr)_minmax(120px,0.8fr)_130px_130px_minmax(180px,1fr)_120px_170px_56px] 2xl:items-center bg-zinc-800">
                             <Checkbox
                                 :model-value="allDisplayedSelected"
                                 aria-label="Select all visible items"
@@ -475,7 +557,9 @@ const deleteItem = (item: ShoppingListItem) => {
                             />
                             <span class="font-bold underline">Item</span>
                             <span class="font-bold underline">Notes</span>
-                            <span class="font-bold underline">Type</span>
+                            <span class="font-bold underline">Food group</span>
+                            <span class="font-bold underline">Storage</span>
+                            <span class="font-bold underline">Diet macros</span>
                             <span class="font-bold underline">Priority</span>
                             <span class="font-bold underline">Store</span>
                             <span class="sr-only">Delete</span>
@@ -483,8 +567,8 @@ const deleteItem = (item: ShoppingListItem) => {
                         <div
                             v-for="item in displayedItems"
                             :key="item.id"
-                            class="grid gap-3 border-l-2 p-4 transition-colors hover:bg-sky-500/5 2xl:grid-cols-[auto_minmax(150px,1fr)_minmax(150px,0.9fr)_130px_130px_180px_56px] 2xl:items-center bg-zinc-700"
-                            :class="itemAccentClass(item.shopping_list_item_type)"
+                            class="grid gap-3 border-l-2 p-4 transition-colors hover:bg-sky-500/5 2xl:grid-cols-[auto_minmax(140px,1fr)_minmax(120px,0.8fr)_130px_130px_minmax(180px,1fr)_120px_170px_56px] 2xl:items-center bg-zinc-700"
+                            :class="itemAccentClass(item.food_group)"
                         >
                             <Checkbox
                                 :model-value="selectedIds.includes(item.id)"
@@ -502,21 +586,43 @@ const deleteItem = (item: ShoppingListItem) => {
                                     :id="`item-notes-${item.id}`"
                                     :value="item.notes ?? ''"
                                     placeholder="Notes"
-                                    @change="(event) => updateItem(item, { notes: (event.target as HTMLInputElement).value })"
+                                    @change="(event: Event) => updateItem(item, { notes: (event.target as HTMLInputElement).value })"
                                 />
                             </div>
                             <select
-                                :value="item.shopping_list_item_type ?? ''"
+                                :value="item.food_group ?? ''"
                                 class="h-9 w-full min-w-0 rounded-md border border-zinc-300/30 bg-zinc-950/20 px-3 text-sm"
-                                @change="(event) => updateItem(item, { shopping_list_item_type: (event.target as HTMLSelectElement).value || null })"
+                                @change="(event: Event) => updateItem(item, { food_group: (event.target as HTMLSelectElement).value || null })"
                             >
-                                <option value="">Type</option>
-                                <option v-for="type in itemTypes" :key="type" :value="type">{{ type }}</option>
+                                <option value="">Food group</option>
+                                <option v-for="group in foodGroups" :key="group" :value="group">{{ formatLabel(group) }}</option>
                             </select>
+                            <select
+                                :value="item.storage_type ?? ''"
+                                class="h-9 w-full min-w-0 rounded-md border border-zinc-300/30 bg-zinc-950/20 px-3 text-sm"
+                                @change="(event: Event) => updateItem(item, { storage_type: (event.target as HTMLSelectElement).value || null })"
+                            >
+                                <option value="">Storage</option>
+                                <option v-for="storageType in storageTypes" :key="storageType" :value="storageType">{{ formatLabel(storageType) }}</option>
+                            </select>
+                            <div class="flex flex-wrap gap-1">
+                                <button
+                                    v-for="macro in dietMacros"
+                                    :key="macro"
+                                    type="button"
+                                    class="rounded border px-1.5 py-0.5 text-[11px] font-medium leading-4 transition-colors"
+                                    :class="item.diet_macros.includes(macro) ? 'border-lime-400/50 bg-lime-500/20 text-lime-100' : 'border-zinc-600 bg-zinc-900/40 text-zinc-400 hover:bg-zinc-800'"
+                                    :aria-pressed="item.diet_macros.includes(macro)"
+                                    :aria-label="`${formatLabel(macro)} for ${item.name}`"
+                                    @click="toggleItemDietMacro(item, macro)"
+                                >
+                                    {{ formatLabel(macro) }}
+                                </button>
+                            </div>
                             <select
                                 :value="item.priority ?? ''"
                                 class="h-9 w-full min-w-0 rounded-md border  border-zinc-300/30 bg-zinc-950/20 px-3 text-sm"
-                                @change="(event) => updateItem(item, { priority: (event.target as HTMLSelectElement).value || null })"
+                                @change="(event: Event) => updateItem(item, { priority: (event.target as HTMLSelectElement).value || null })"
                             >
                                 <option value="">Priority</option>
                                 <option v-for="priority in priorities" :key="priority" :value="priority">{{ priority }}</option>

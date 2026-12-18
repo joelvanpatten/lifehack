@@ -25,7 +25,7 @@ test('print view groups open items by vendor and unassigned section', function (
     $nugget = Vendor::create(['name' => 'Nugget Market', 'slug' => 'nugget-market-west-sacramento', 'location_name' => 'West Sacramento', 'sort_order' => 20]);
     $list = ShoppingList::create(['user_id' => $user->id, 'name' => 'Household shopping list']);
 
-    ShoppingListItem::create(['shopping_list_id' => $list->id, 'vendor_id' => $costco->id, 'name' => 'milk', 'priority' => 'high', 'shopping_list_item_type' => 'Protein']);
+    ShoppingListItem::create(['shopping_list_id' => $list->id, 'vendor_id' => $costco->id, 'name' => 'milk', 'priority' => 'high', 'food_group' => 'dairy', 'storage_type' => 'perishable', 'diet_macros' => ['high_fat', 'low_carb']]);
     ShoppingListItem::create(['shopping_list_id' => $list->id, 'vendor_id' => $nugget->id, 'name' => 'tomatoes', 'priority' => 'medium']);
     ShoppingListItem::create(['shopping_list_id' => $list->id, 'name' => 'brown sugar', 'priority' => 'low']);
     ShoppingListItem::create(['shopping_list_id' => $list->id, 'vendor_id' => $costco->id, 'name' => 'completed item', 'priority' => 'low', 'is_completed' => true]);
@@ -40,7 +40,9 @@ test('print view groups open items by vendor and unassigned section', function (
             ->has('groups', 3)
             ->where('groups.0.title', 'Costco run')
             ->where('groups.0.items.0.name', 'milk')
-            ->where('groups.0.items.0.shopping_list_item_type', 'Protein')
+            ->where('groups.0.items.0.food_group', 'dairy')
+            ->where('groups.0.items.0.storage_type', 'perishable')
+            ->where('groups.0.items.0.diet_macros', ['high_fat', 'low_carb'])
             ->where('groups.1.title', 'Nugget Market - West Sacramento run')
             ->where('groups.1.items.0.name', 'tomatoes')
             ->where('groups.2.title', 'Unassigned items')

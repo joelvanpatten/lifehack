@@ -29,7 +29,9 @@ interface ShoppingListItem {
     name: string;
     notes: string | null;
     priority: string | null;
-    shopping_list_item_type: string | null;
+    food_group: string | null;
+    storage_type: string | null;
+    diet_macros: string[];
     is_completed: boolean;
     vendor_id: number | null;
     vendor: Vendor | null;
@@ -44,7 +46,9 @@ const props = defineProps<{
     };
     vendors: Vendor[];
     priorities: string[];
-    itemTypes: string[];
+    foodGroups: string[];
+    storageTypes: string[];
+    dietMacros: string[];
 }>();
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -58,7 +62,9 @@ const renameForm = useForm({
 
 const filterStatus = ref('open');
 const filterVendor = ref('all');
-const filterType = ref('all');
+const filterFoodGroup = ref('all');
+const filterStorageType = ref('all');
+const filterDietMacro = ref('all');
 const sortMode = ref('default');
 const isRenamingList = ref(false);
 
@@ -67,7 +73,9 @@ watch(
     () => {
         filterStatus.value = 'open';
         filterVendor.value = 'all';
-        filterType.value = 'all';
+        filterFoodGroup.value = 'all';
+        filterStorageType.value = 'all';
+        filterDietMacro.value = 'all';
         sortMode.value = 'default';
         renameForm.name = props.list.name;
         isRenamingList.value = false;
@@ -107,18 +115,41 @@ const vendorCounts = computed(() => {
     ];
 });
 
-const typeCount = (type: string): number => props.list.items.filter((item) => item.shopping_list_item_type === type).length;
-const proteinCount = computed(() => typeCount('Protein'));
-const veggieCount = computed(() => typeCount('Veggie'));
+const foodGroupCount = (group: string): number => props.list.items.filter((item) => item.food_group === group).length;
+const proteinCount = computed(() => foodGroupCount('protein'));
+const veggieCount = computed(() => foodGroupCount('veggie'));
 
-const typeBadgeClass = (type: string | null): string => {
+const formatLabel = (value: string | null): string => {
+    if (!value) return 'Unassigned';
+
+    return value
+        .split('_')
+        .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+        .join(' ');
+};
+
+const foodGroupBadgeClass = (foodGroup: string | null): string => {
     const classes: Record<string, string> = {
-        Protein: 'border-amber-400/40 bg-amber-400/10 text-amber-200',
-        Veggie: 'border-emerald-400/40 bg-emerald-400/10 text-emerald-200',
-        Pantry: 'border-sky-400/40 bg-sky-400/10 text-sky-200',
+        protein: 'border-amber-400/40 bg-amber-400/10 text-amber-200',
+        veggie: 'border-emerald-400/40 bg-emerald-400/10 text-emerald-200',
+        grain: 'border-yellow-400/40 bg-yellow-400/10 text-yellow-200',
+        dairy: 'border-sky-400/40 bg-sky-400/10 text-sky-200',
+        condiment: 'border-orange-400/40 bg-orange-400/10 text-orange-200',
+        spices: 'border-rose-400/40 bg-rose-400/10 text-rose-200',
+        other: 'border-zinc-400/40 bg-zinc-400/10 text-zinc-200',
     };
 
-    return type ? classes[type] : 'border-zinc-600 bg-zinc-900/60 text-zinc-300';
+    return foodGroup ? classes[foodGroup] ?? 'border-zinc-600 bg-zinc-900/60 text-zinc-300' : 'border-zinc-600 bg-zinc-900/60 text-zinc-300';
+};
+
+const storageBadgeClass = (storageType: string | null): string => {
+    const classes: Record<string, string> = {
+        perishable: 'border-lime-400/40 bg-lime-400/10 text-lime-200',
+        frozen: 'border-cyan-400/40 bg-cyan-400/10 text-cyan-200',
+        shelf_stable: 'border-violet-400/40 bg-violet-400/10 text-violet-200',
+    };
+
+    return storageType ? classes[storageType] ?? 'border-zinc-600 bg-zinc-900/60 text-zinc-300' : 'border-zinc-600 bg-zinc-900/60 text-zinc-300';
 };
 
 const priorityBadgeClass = (priority: string | null): string => {
@@ -146,8 +177,12 @@ const displayedItems = computed(() => {
         if (filterStatus.value === 'completed' && !item.is_completed) return false;
         if (filterVendor.value === 'unassigned' && item.vendor_id !== null) return false;
         if (filterVendor.value !== 'all' && filterVendor.value !== 'unassigned' && item.vendor_id !== Number(filterVendor.value)) return false;
-        if (filterType.value === 'unassigned' && item.shopping_list_item_type !== null) return false;
-        if (filterType.value !== 'all' && filterType.value !== 'unassigned' && item.shopping_list_item_type !== filterType.value) return false;
+        if (filterFoodGroup.value === 'unassigned' && item.food_group !== null) return false;
+        if (filterFoodGroup.value !== 'all' && filterFoodGroup.value !== 'unassigned' && item.food_group !== filterFoodGroup.value) return false;
+        if (filterStorageType.value === 'unassigned' && item.storage_type !== null) return false;
+        if (filterStorageType.value !== 'all' && filterStorageType.value !== 'unassigned' && item.storage_type !== filterStorageType.value) return false;
+        if (filterDietMacro.value === 'unassigned' && item.diet_macros.length > 0) return false;
+        if (filterDietMacro.value !== 'all' && filterDietMacro.value !== 'unassigned' && !item.diet_macros.includes(filterDietMacro.value)) return false;
 
         return true;
     });
@@ -156,8 +191,11 @@ const displayedItems = computed(() => {
         if (sortMode.value === 'name') return first.name.localeCompare(second.name);
         if (sortMode.value === 'priority') return priorityRank(first.priority) - priorityRank(second.priority) || first.name.localeCompare(second.name);
         if (sortMode.value === 'vendor') return vendorLabel(first.vendor).localeCompare(vendorLabel(second.vendor)) || first.name.localeCompare(second.name);
-        if (sortMode.value === 'type') {
-            return (first.shopping_list_item_type ?? 'Unassigned').localeCompare(second.shopping_list_item_type ?? 'Unassigned') || first.name.localeCompare(second.name);
+        if (sortMode.value === 'food_group') {
+            return formatLabel(first.food_group).localeCompare(formatLabel(second.food_group)) || first.name.localeCompare(second.name);
+        }
+        if (sortMode.value === 'storage_type') {
+            return formatLabel(first.storage_type).localeCompare(formatLabel(second.storage_type)) || first.name.localeCompare(second.name);
         }
 
         return 0;
@@ -330,7 +368,7 @@ const switchList = (listId: string) => {
                             <CardTitle>Items</CardTitle>
                             <CardDescription>Filter and sort this list without editing it.</CardDescription>
                         </div>
-                        <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                        <div class="grid gap-2 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
                             <select v-model="filterStatus" class="h-9 rounded-md border border-sky-400/20 bg-sky-950/20 px-3 text-sm">
                                 <option value="open">Open</option>
                                 <option value="completed">Completed</option>
@@ -341,17 +379,28 @@ const switchList = (listId: string) => {
                                 <option value="unassigned">Unassigned store</option>
                                 <option v-for="vendor in vendors" :key="vendor.id" :value="String(vendor.id)">{{ vendorLabel(vendor) }}</option>
                             </select>
-                            <select v-model="filterType" class="h-9 rounded-md border border-amber-400/20 bg-amber-950/20 px-3 text-sm">
-                                <option value="all">All types</option>
-                                <option value="unassigned">Unassigned type</option>
-                                <option v-for="type in itemTypes" :key="type" :value="type">{{ type }}</option>
+                            <select v-model="filterFoodGroup" class="h-9 rounded-md border border-amber-400/20 bg-amber-950/20 px-3 text-sm">
+                                <option value="all">All food groups</option>
+                                <option value="unassigned">Unassigned food group</option>
+                                <option v-for="group in foodGroups" :key="group" :value="group">{{ formatLabel(group) }}</option>
+                            </select>
+                            <select v-model="filterStorageType" class="h-9 rounded-md border border-violet-400/20 bg-violet-950/20 px-3 text-sm">
+                                <option value="all">All storage types</option>
+                                <option value="unassigned">Unassigned storage</option>
+                                <option v-for="storageType in storageTypes" :key="storageType" :value="storageType">{{ formatLabel(storageType) }}</option>
+                            </select>
+                            <select v-model="filterDietMacro" class="h-9 rounded-md border border-lime-400/20 bg-lime-950/20 px-3 text-sm">
+                                <option value="all">All macros</option>
+                                <option value="unassigned">No macro tags</option>
+                                <option v-for="macro in dietMacros" :key="macro" :value="macro">{{ formatLabel(macro) }}</option>
                             </select>
                             <select v-model="sortMode" class="h-9 rounded-md border border-cyan-400/20 bg-cyan-950/20 px-3 text-sm">
                                 <option value="default">List order</option>
                                 <option value="name">Name</option>
                                 <option value="priority">Priority</option>
                                 <option value="vendor">Store</option>
-                                <option value="type">Type</option>
+                                <option value="food_group">Food group</option>
+                                <option value="storage_type">Storage</option>
                             </select>
                         </div>
                     </div>
@@ -361,16 +410,29 @@ const switchList = (listId: string) => {
                         <div
                             v-for="item in displayedItems"
                             :key="item.id"
-                            class="grid gap-2 p-4 transition-colors hover:bg-sky-500/5 md:grid-cols-[minmax(0,1fr)_140px_140px_180px_120px] md:items-center"
+                            class="grid gap-2 p-4 transition-colors hover:bg-sky-500/5 xl:grid-cols-[minmax(0,1fr)_120px_120px_minmax(180px,1fr)_120px_150px_100px] xl:items-center"
                             :class="{ 'bg-muted/40 text-muted-foreground': item.is_completed }"
                         >
                             <div class="min-w-0">
                                 <div class="font-medium" :class="{ 'line-through': item.is_completed }">{{ item.name }}</div>
                                 <div v-if="item.notes" class="text-sm text-muted-foreground">{{ item.notes }}</div>
                             </div>
-                            <span class="w-fit rounded-md border px-2 py-1 text-xs font-medium" :class="typeBadgeClass(item.shopping_list_item_type)">
-                                {{ item.shopping_list_item_type ?? 'Unassigned type' }}
+                            <span class="w-fit rounded-md border px-2 py-1 text-xs font-medium" :class="foodGroupBadgeClass(item.food_group)">
+                                {{ formatLabel(item.food_group) }}
                             </span>
+                            <span class="w-fit rounded-md border px-2 py-1 text-xs font-medium" :class="storageBadgeClass(item.storage_type)">
+                                {{ formatLabel(item.storage_type) }}
+                            </span>
+                            <div class="flex flex-wrap gap-1">
+                                <span
+                                    v-for="macro in item.diet_macros"
+                                    :key="macro"
+                                    class="w-fit rounded-md border border-lime-400/40 bg-lime-500/10 px-2 py-1 text-xs font-medium text-lime-200"
+                                >
+                                    {{ formatLabel(macro) }}
+                                </span>
+                                <span v-if="item.diet_macros.length === 0" class="text-xs text-muted-foreground">No macros</span>
+                            </div>
                             <span class="w-fit rounded-md border px-2 py-1 text-xs font-medium" :class="priorityBadgeClass(item.priority)">
                                 {{ item.priority ?? 'Unassigned priority' }}
                             </span>

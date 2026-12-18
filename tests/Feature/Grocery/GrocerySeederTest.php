@@ -32,7 +32,8 @@ test('grocery seeder creates starter vendors and demo shopping items', function 
     $milk = $list->items->firstWhere('name', 'milk');
     expect($milk->vendor->slug)->toBe('costco');
     expect($milk->priority)->toBe('medium');
-    expect($milk->shopping_list_item_type)->toBe('Protein');
+    expect($milk->food_group)->toBe('dairy');
+    expect($milk->storage_type)->toBe('perishable');
 
     expect($list->items->pluck('name')->all())->toContain(
         'brown sugar',
@@ -46,6 +47,8 @@ test('grocery seeder creates starter vendors and demo shopping items', function 
     );
 
     expect($list->items->firstWhere('name', 'pachamama coffee')->notes)->toBe('whole bean');
-    expect($list->items->firstWhere('name', 'pachamama coffee')->shopping_list_item_type)->toBe('Pantry');
-    expect($list->items->firstWhere('name', 'tomatoes')->shopping_list_item_type)->toBe('Veggie');
+    expect($list->items->firstWhere('name', 'pachamama coffee')->food_group)->toBe('other');
+    expect($list->items->firstWhere('name', 'pachamama coffee')->storage_type)->toBe('shelf_stable');
+    expect($list->items->firstWhere('name', 'tomatoes')->food_group)->toBe('veggie');
+    expect($list->items->firstWhere('name', 'tomatoes')->storage_type)->toBe('perishable');
 });

@@ -52,7 +52,9 @@ test('authenticated users can view a selected shopping list', function () {
             ->has('list.items', 0)
             ->has('vendors', 1)
             ->where('vendors.0.id', $vendor->id)
-            ->where('itemTypes', ShoppingListItem::TYPES)
+            ->where('foodGroups', ShoppingListItem::FOOD_GROUPS)
+            ->where('storageTypes', ShoppingListItem::STORAGE_TYPES)
+            ->where('dietMacros', ShoppingListItem::DIET_MACROS)
         );
 });
 
@@ -80,20 +82,23 @@ test('authenticated users can create a shopping list item', function () {
         ->post("/shopping-list/lists/{$list->id}/items", [
             'name' => 'milk',
             'priority' => 'high',
-            'shopping_list_item_type' => 'Protein',
+            'food_group' => 'dairy',
+            'storage_type' => 'perishable',
+            'diet_macros' => ['high_fat', 'low_carb'],
             'vendor_id' => $vendor->id,
             'notes' => 'two gallons',
         ])
         ->assertRedirect("/shopping-list/lists/{$list->id}/edit");
 
-    $this->assertDatabaseHas('shopping_list_items', [
-        'name' => 'milk',
-        'priority' => 'high',
-        'shopping_list_item_type' => 'Protein',
-        'vendor_id' => $vendor->id,
-        'notes' => 'two gallons',
-        'is_completed' => false,
-    ]);
+    $item = ShoppingListItem::where('shopping_list_id', $list->id)->where('name', 'milk')->firstOrFail();
+
+    expect($item->priority)->toBe('high');
+    expect($item->food_group)->toBe('dairy');
+    expect($item->storage_type)->toBe('perishable');
+    expect($item->diet_macros)->toBe(['high_fat', 'low_carb']);
+    expect($item->vendor_id)->toBe($vendor->id);
+    expect($item->notes)->toBe('two gallons');
+    expect($item->is_completed)->toBeFalse();
 });
 
 test('authenticated users can create a shopping list item without a priority', function () {
@@ -177,7 +182,9 @@ test('users can update priority vendor notes and completion state', function () 
         ->patch("/shopping-list/items/{$item->id}", [
             'name' => 'Pachamama coffee',
             'priority' => 'urgent',
-            'shopping_list_item_type' => 'Pantry',
+            'food_group' => 'other',
+            'storage_type' => 'shelf_stable',
+            'diet_macros' => ['low_carb'],
             'vendor_id' => $vendor->id,
             'notes' => 'whole bean',
             'is_completed' => true,
@@ -188,7 +195,9 @@ test('users can update priority vendor notes and completion state', function () 
 
     expect($item->name)->toBe('pachamama coffee');
     expect($item->priority)->toBe('urgent');
-    expect($item->shopping_list_item_type)->toBe('Pantry');
+    expect($item->food_group)->toBe('other');
+    expect($item->storage_type)->toBe('shelf_stable');
+    expect($item->diet_macros)->toBe(['low_carb']);
     expect($item->vendor_id)->toBe($vendor->id);
     expect($item->notes)->toBe('whole bean');
     expect($item->is_completed)->toBeTrue();
@@ -318,6 +327,50 @@ test('users can delete their own item', function () {
         ->assertRedirect("/shopping-list/lists/{$list->id}/edit");
 
     $this->assertDatabaseMissing('shopping_list_items', ['id' => $item->id]);
+});
+
+test('users can store and clear multiple diet macros on an item', function () {
+    $user = User::factory()->create();
+    $list = ShoppingList::create(['user_id' => $user->id, 'name' => 'Household shopping list']);
+    $item = ShoppingListItem::create([
+        'shopping_list_id' => $list->id,
+        'name' => 'ribeye',
+        'priority' => 'medium',
+    ]);
+
+    $this->actingAs($user)
+        ->patch("/shopping-list/items/{$item->id}", [
+            'diet_macros' => ['high_fat', 'high_protein', 'low_carb'],
+        ])
+        ->assertRedirect("/shopping-list/lists/{$list->id}/edit")
+        ->assertSessionHasNoErrors();
+
+    expect($item->refresh()->diet_macros)->toBe(['high_fat', 'high_protein', 'low_carb']);
+
+    $this->actingAs($user)
+        ->patch("/shopping-list/items/{$item->id}", [
+            'diet_macros' => [],
+        ])
+        ->assertRedirect("/shopping-list/lists/{$list->id}/edit")
+        ->assertSessionHasNoErrors();
+
+    expect($item->refresh()->diet_macros)->toBeNull();
+});
+
+test('invalid diet macros are rejected', function () {
+    $user = User::factory()->create();
+    $list = ShoppingList::create(['user_id' => $user->id, 'name' => 'Household shopping list']);
+
+    $this->actingAs($user)
+        ->from("/shopping-list/lists/{$list->id}/edit")
+        ->post("/shopping-list/lists/{$list->id}/items", [
+            'name' => 'mystery item',
+            'diet_macros' => ['keto_magic'],
+        ])
+        ->assertRedirect("/shopping-list/lists/{$list->id}/edit")
+        ->assertSessionHasErrors(['diet_macros.0']);
+
+    $this->assertDatabaseCount('shopping_list_items', 0);
 });
 
 test('users can create and view multiple shopping lists', function () {

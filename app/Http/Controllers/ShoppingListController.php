@@ -35,7 +35,9 @@ class ShoppingListController extends Controller
             'list' => $this->formatList($list),
             'vendors' => Vendor::orderBy('sort_order')->orderBy('name')->get(['id', 'name', 'slug', 'location_name']),
             'priorities' => ShoppingListItem::PRIORITIES,
-            'itemTypes' => ShoppingListItem::TYPES,
+            'foodGroups' => ShoppingListItem::FOOD_GROUPS,
+            'storageTypes' => ShoppingListItem::STORAGE_TYPES,
+            'dietMacros' => ShoppingListItem::DIET_MACROS,
         ]);
     }
 
@@ -49,7 +51,9 @@ class ShoppingListController extends Controller
             'list' => $this->formatList($list),
             'vendors' => Vendor::orderBy('sort_order')->orderBy('name')->get(['id', 'name', 'slug', 'location_name']),
             'priorities' => ShoppingListItem::PRIORITIES,
-            'itemTypes' => ShoppingListItem::TYPES,
+            'foodGroups' => ShoppingListItem::FOOD_GROUPS,
+            'storageTypes' => ShoppingListItem::STORAGE_TYPES,
+            'dietMacros' => ShoppingListItem::DIET_MACROS,
         ]);
     }
 
@@ -110,7 +114,9 @@ class ShoppingListController extends Controller
         $list->items()->create([
             'name' => $name,
             'priority' => $validated['priority'] ?? null,
-            'shopping_list_item_type' => $validated['shopping_list_item_type'] ?? null,
+            'food_group' => $validated['food_group'] ?? null,
+            'storage_type' => $validated['storage_type'] ?? null,
+            'diet_macros' => $this->normalizeDietMacros($validated['diet_macros'] ?? null),
             'vendor_id' => $validated['vendor_id'] ?? null,
             'notes' => isset($validated['notes']) ? trim($validated['notes']) : null,
             'sort_order' => $lists->nextSortOrder($list),
@@ -133,6 +139,10 @@ class ShoppingListController extends Controller
 
         if (array_key_exists('notes', $updates) && $updates['notes'] !== null) {
             $updates['notes'] = trim($updates['notes']);
+        }
+
+        if (array_key_exists('diet_macros', $updates)) {
+            $updates['diet_macros'] = $this->normalizeDietMacros($updates['diet_macros']);
         }
 
         if (array_key_exists('is_completed', $updates)) {
@@ -254,7 +264,10 @@ class ShoppingListController extends Controller
         return [
             'name' => [$presence, 'string', 'max:255'],
             'priority' => [...($required ? [] : ['sometimes']), 'nullable', 'string', Rule::in(ShoppingListItem::PRIORITIES)],
-            'shopping_list_item_type' => ['sometimes', 'nullable', 'string', Rule::in(ShoppingListItem::TYPES)],
+            'food_group' => ['sometimes', 'nullable', 'string', Rule::in(ShoppingListItem::FOOD_GROUPS)],
+            'storage_type' => ['sometimes', 'nullable', 'string', Rule::in(ShoppingListItem::STORAGE_TYPES)],
+            'diet_macros' => ['sometimes', 'nullable', 'array'],
+            'diet_macros.*' => ['string', Rule::in(ShoppingListItem::DIET_MACROS)],
             'vendor_id' => ['sometimes', 'nullable', 'integer', 'exists:vendors,id'],
             'notes' => ['sometimes', 'nullable', 'string', 'max:1000'],
             'is_completed' => ['sometimes', 'boolean'],
@@ -276,6 +289,24 @@ class ShoppingListController extends Controller
                 'name' => 'This item is already on the list.',
             ]);
         }
+    }
+
+    /**
+     * @param  array<int, string>|null  $macros
+     * @return array<int, string>|null
+     */
+    private function normalizeDietMacros(?array $macros): ?array
+    {
+        if ($macros === null) {
+            return null;
+        }
+
+        $normalized = array_values(array_unique(array_filter(
+            $macros,
+            fn ($macro) => is_string($macro) && in_array($macro, ShoppingListItem::DIET_MACROS, true)
+        )));
+
+        return $normalized === [] ? null : $normalized;
     }
 
     private function formatLists(iterable $lists): array
@@ -304,7 +335,9 @@ class ShoppingListController extends Controller
                     'name' => $item->name,
                     'notes' => $item->notes,
                     'priority' => $item->priority,
-                    'shopping_list_item_type' => $item->shopping_list_item_type,
+                    'food_group' => $item->food_group,
+                    'storage_type' => $item->storage_type,
+                    'diet_macros' => $item->diet_macros ?? [],
                     'is_completed' => $item->is_completed,
                     'vendor_id' => $item->vendor_id,
                     'vendor' => $item->vendor ? [

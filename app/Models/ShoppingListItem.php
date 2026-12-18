@@ -8,7 +8,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class ShoppingListItem extends Model
 {
     public const PRIORITIES = ['urgent', 'high', 'medium', 'low'];
-    public const TYPES = ['Protein', 'Veggie', 'Pantry'];
+
+    public const FOOD_GROUPS = ['protein', 'veggie', 'grain', 'dairy', 'condiment', 'spices', 'other'];
+
+    public const STORAGE_TYPES = ['perishable', 'frozen', 'shelf_stable'];
+
+    public const DIET_MACROS = ['low_carb', 'high_fat', 'high_protein', 'high_carb'];
 
     protected $fillable = [
         'shopping_list_id',
@@ -16,7 +21,9 @@ class ShoppingListItem extends Model
         'name',
         'notes',
         'priority',
-        'shopping_list_item_type',
+        'food_group',
+        'storage_type',
+        'diet_macros',
         'is_completed',
         'completed_at',
         'sort_order',
@@ -25,6 +32,7 @@ class ShoppingListItem extends Model
     protected $casts = [
         'is_completed' => 'boolean',
         'completed_at' => 'datetime',
+        'diet_macros' => 'array',
     ];
 
     protected static function booted(): void
